@@ -52,7 +52,18 @@ if ! systemctl --user show-environment >/dev/null 2>&1 || { [ "$UPDATE" = 0 ] &&
   exit 1
 fi
 [ "$UPDATE" = 1 ] || case "${XDG_CURRENT_DESKTOP:-}" in *GNOME*) ;; *) warn "this doesn't look like a GNOME session; power and lock settings may not apply." ;; esac
-VERSION="$(cat "$SRC/VERSION" 2>/dev/null || echo "unpackaged")"
+GIT_VERSION="" GIT_REPO=""
+if [ ! -f "$SRC/VERSION" ] && [ -d "$SRC/.git" ] && command -v git >/dev/null; then
+  # Run from a git clone: the release tag on this commit (v1.2.0 -> 1.2.0) is the version;
+  # an untagged commit gets git-<id>, which the nightly updater replaces with the newest release.
+  tag="$(git -C "$SRC" describe --tags --exact-match 2>/dev/null || true)"
+  if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then GIT_VERSION="${tag#v}"
+  else GIT_VERSION="git-$(git -C "$SRC" rev-parse --short HEAD 2>/dev/null || echo unknown)"; fi
+  url="$(git -C "$SRC" remote get-url origin 2>/dev/null || true)"
+  [[ "$url" =~ github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)$ ]] && GIT_REPO="${BASH_REMATCH[1]%.git}"
+  [ "$SRC" != "$DEST" ] || warn "installing in place in a git clone: nightly updates skip it (update with git pull)."
+fi
+VERSION="$(cat "$SRC/VERSION" 2>/dev/null || echo "${GIT_VERSION:-unpackaged}")"
 echo "Office kiosk $VERSION -> $DEST"
 
 # ------------------------------------------------------------------ 1. system packages
@@ -99,6 +110,10 @@ if [ "$SRC" != "$DEST" ]; then
     cp -pn "$SRC/media/"* "$DEST/media/" 2>/dev/null || true
   fi
   rm -rf "$DEST/systemd"  # old unused copies of the service files
+  if [ -n "$GIT_VERSION" ]; then  # from a git clone: record what was installed, for update.sh
+    echo "$GIT_VERSION" > "$DEST/VERSION"
+    [ -z "$GIT_REPO" ] || echo "$GIT_REPO" > "$DEST/UPDATE_REPO"
+  fi
   echo "Copied version $VERSION."
 else
   echo "Installing in place."

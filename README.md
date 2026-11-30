@@ -7,8 +7,26 @@ office network lets you change everything without touching files.
 
 ## Install on a new machine
 Requirements: Linux with a GNOME desktop (tested on Rocky Linux 10). The installer offers to
-install anything missing (python3, firefox, curl, glib2, openssl) with dnf. The Python packages are
-bundled, so no internet access is needed for them.
+install anything missing (python3, firefox, curl, glib2, openssl) with dnf. The installer file
+bundles the Python packages; installing from a git clone downloads them instead.
+
+**Easiest: straight from GitHub.** On the new machine, logged in to the desktop as the kiosk user,
+open a terminal and either download the newest release:
+```
+curl -fLO https://github.com/seankann/linux-office-kiosk/releases/latest/download/office-kiosk-installer.sh
+bash office-kiosk-installer.sh
+```
+or clone the repo with git (`sudo dnf install -y git` first if needed):
+```
+git clone https://github.com/seankann/linux-office-kiosk.git ~/linux-office-kiosk
+cd ~/linux-office-kiosk && git checkout "$(git describe --tags --abbrev=0)"   # newest release
+./install.sh
+```
+Either way it installs to `~/office-kiosk` (the clone is only the source; you can delete it
+afterwards) and the kiosk starts with blank settings. Nightly updates work for both. Then see step 3
+below for what the installer does.
+
+**Or copy a kiosk's setup** (its settings and images) to a new machine:
 
 1. **On the existing kiosk**, build the installer:
    ```
@@ -66,19 +84,6 @@ doesn't start within a minute the kiosk puts the old one back.
 - Logs: `journalctl --user -u office-kiosk-update`
 - Turn automatic updates off: add `"update": {"auto": false}` to `config.json`
 - Use another repo (e.g. a fork): add `"update": {"repo": "owner/name"}` to `config.json`
-
-## Releasing a new version
-1. Commit and push your changes. The **Check** workflow confirms the code parses, passes
-   shellcheck and still builds a package.
-2. Tag and push the release:
-   ```
-   git tag v1.2.0 && git push origin v1.2.0
-   ```
-   The **Release** workflow builds `office-kiosk-installer.sh` (without anyone's settings) and its
-   `.sha256`, then publishes a GitHub Release. Kiosks install it on their next nightly check.
-
-Versions must look like `v1.2.0` and only go up; kiosks never move to an older version. Settings,
-passwords, certificates and images are listed in `.gitignore` and never go into the repo.
 
 ## Files
 - `config.json` - all settings (the settings page edits this; `config.json.bak` is the previous version).
