@@ -1,0 +1,607 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Office Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --panel: #131a26;
+    --panel-edge: #1f2a3c;
+    --text: #e8edf5;
+    --muted: #8a96aa;
+    --accent: #4f8ff7;
+    --now: #38c793;
+    --warn: #f2b84b;
+    --rain: #6cb6ff;
+    --gap: 1.2vw;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Inter", "Cantarell", "Segoe UI", system-ui, sans-serif; overflow: hidden; cursor: none; }
+
+  .app { height: 100vh; display: grid; grid-template-rows: auto 1fr; gap: var(--gap); padding: var(--gap); }
+
+  header { display: flex; align-items: baseline; justify-content: space-between; }
+  header h1 { margin: 0; font-size: 2.2vw; font-weight: 600; letter-spacing: .02em; }
+  .clock { display: flex; align-items: baseline; gap: 1.4vw; }
+  .clock .time { font-size: 3.4vw; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .clock .date { font-size: 1.5vw; color: var(--muted); }
+
+  main { display: grid; grid-template-columns: 28vw 1fr; gap: var(--gap); min-height: 0; }
+
+  .card { background: var(--panel); border: 1px solid var(--panel-edge); border-radius: 14px;
+    min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .card > h2 { margin: 0; padding: 1vw 1.2vw .6vw; font-size: 1.15vw; font-weight: 600;
+    color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* calendar */
+  .agenda { flex: 1; overflow: hidden; padding: 0 1.2vw 1vw; position: relative; }
+  .agenda-inner { will-change: transform; }
+  .day { margin-top: .8vw; break-inside: avoid; }
+  .day-label { font-size: 1.1vw; font-weight: 600; color: var(--accent); padding-bottom: .35vw;
+    border-bottom: 1px solid var(--panel-edge); margin-bottom: .4vw; }
+  .day-label.today { color: var(--now); }
+  .event { display: grid; grid-template-columns: 7.2vw 1fr; gap: .8vw; padding: .5vw 0; align-items: start; }
+  .event .when { font-size: 1.05vw; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .event .what { font-size: 1.2vw; line-height: 1.25; border-left: 4px solid var(--c, var(--accent)); padding-left: .7vw; }
+  .event .where { display: block; font-size: .9vw; color: var(--muted); margin-top: .15vw; }
+  .event.now .when { color: var(--now); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 1.1vw; padding: 1vw 0; }
+  .noev { color: var(--muted); opacity: .6; font-size: 1vw; padding: .3vw 0 .5vw; }
+  /* calendar on its own: a week grid, one square per day */
+  .grid { display: none; }
+  #cal.solo .agenda { display: none; }
+  #cal.solo .grid { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 1fr; gap: .6vw; padding: 0 1.2vw 1.2vw; }
+  .gday { background: #0f1520; border: 1px solid var(--panel-edge); border-radius: 10px;
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .gday.today { border-color: var(--now); box-shadow: inset 0 3px 0 var(--now); }
+  .gday-h { display: flex; justify-content: space-between; align-items: baseline;
+    padding: .6vw .8vw .5vw; border-bottom: 1px solid var(--panel-edge); }
+  .gday-h .wd { font-size: 1vw; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .gday-h .dn { font-size: 1.9vw; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .gday.today .wd, .gday.today .dn { color: var(--now); }
+  .gday-b { flex: 1; min-height: 0; overflow: hidden; padding: .6vw; display: flex; flex-direction: column; gap: .5vw; }
+  .gev { border-left: 4px solid var(--c, var(--accent)); border-radius: 6px; padding: .45vw .55vw;
+    background: color-mix(in srgb, var(--c, var(--accent)) 14%, transparent); }
+  .gev .t { font-size: .85vw; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .gev.now .t { color: var(--now); font-weight: 600; }
+  .gev .n { font-size: 1.05vw; line-height: 1.25; font-weight: 500; margin-top: .1vw; }
+  .gev .l { font-size: .8vw; color: var(--muted); margin-top: .2vw; line-height: 1.25; }
+  .gmore { font-size: .85vw; color: var(--muted); padding-left: .3vw; }
+  .gnone { font-size: .9vw; color: var(--muted); opacity: .55; }
+
+  /* grafana + other web pages */
+  .panels { display: grid; gap: var(--gap); min-height: 0; }
+  .card iframe { flex: 1; width: 100%; border: 0; background: transparent; }
+  .panels .card > h2 { padding-bottom: .3vw; }
+
+  /* weather: sizes follow the card's width (cqw) and the screen height (vh) */
+  #weather { container-type: inline-size; }
+  .wx { flex: 1; min-height: 0; display: grid; grid-template-rows: auto auto 1fr; gap: min(2cqw, 2.4vh);
+    padding: 0 min(2cqw, 2.4vh) min(2cqw, 2.4vh); }
+  .wx-now { display: flex; align-items: center; gap: min(3cqw, 3.5vh); }
+  .wx-now .icon { font-size: min(11cqw, 15vh); line-height: 1; }
+  .wx-now .temp { font-size: min(10cqw, 14vh); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+  .wx-now .desc { font-size: min(2.8cqw, 3.6vh); font-weight: 600; }
+  .wx-now .meta { font-size: min(1.8cqw, 2.4vh); color: var(--muted); margin-top: .4em; line-height: 1.5; }
+  .wx-now .meta b { color: var(--text); font-weight: 600; }
+  .wx-hours { display: grid; grid-template-columns: repeat(12, 1fr); gap: min(.6cqw, .8vh);
+    border-top: 1px solid var(--panel-edge); border-bottom: 1px solid var(--panel-edge); padding: min(1.2cqw, 1.6vh) 0; }
+  .wx-hour { text-align: center; font-size: min(1.5cqw, 2vh); font-variant-numeric: tabular-nums; }
+  .wx-hour .h { color: var(--muted); }
+  .wx-hour .i { font-size: min(2.6cqw, 3.4vh); margin: .15em 0; }
+  .wx-hour .t { font-weight: 600; }
+  .wx-hour .p, .wx-day .p { color: var(--rain); font-size: .85em; min-height: 1.2em; }
+  .wx-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: min(1cqw, 1.3vh); min-height: 0; }
+  .wx-day { background: #0f1520; border: 1px solid var(--panel-edge); border-radius: 10px; text-align: center;
+    display: flex; flex-direction: column; justify-content: center; gap: .3em;
+    font-size: min(1.7cqw, 2.3vh); font-variant-numeric: tabular-nums; padding: .5em .2em; }
+  .wx-day .d { font-weight: 600; }
+  .wx-day.today .d { color: var(--now); }
+  .wx-day .i { font-size: min(3.4cqw, 4.5vh); }
+  .wx-day .lo { color: var(--muted); }
+
+  /* birthdays: sizes follow the card's width (cqw) so it works as a side panel or full screen */
+  #bdays { container-type: inline-size; }
+  .bd-list { flex: 1; min-height: 0; overflow: hidden; padding: 0 1.2vw 1vw;
+    display: flex; flex-direction: column; gap: min(2cqw, 1.4vh); }
+  .bd { display: flex; align-items: center; gap: min(4cqw, 2.2vh); padding: min(2.2cqw, 1.2vh) min(3cqw, 1.6vh);
+    border: 1px solid var(--panel-edge); border-radius: 12px; background: #0f1520; }
+  .bd-date { flex: none; width: min(16cqw, 8.5vh); aspect-ratio: 1; border-radius: 10px; background: var(--panel-edge);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+  .bd-date .m { font-size: min(3.6cqw, 1.8vh); font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .bd-date .d { font-size: min(7.5cqw, 4vh); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bd-name { font-size: min(6cqw, 3.2vh); font-weight: 600; line-height: 1.2; }
+  .bd-when { font-size: min(4.2cqw, 2.3vh); color: var(--muted); margin-top: .15em; }
+  .bd.today { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, #0f1520); }
+  .bd.today .bd-date { background: var(--warn); }
+  .bd.today .bd-date .m, .bd.today .bd-date .d { color: #1b1300; }
+  .bd.today .bd-when { color: var(--warn); font-weight: 600; }
+  .bd.soon .bd-when { color: var(--accent); }
+  #bdays .empty { font-size: min(4.5cqw, 2.4vh); }
+
+  /* webboards: same rules as the settings-page editor, sized by the card's width (cqw) */
+  .board-wrap { flex: 1; min-height: 0; overflow: hidden; container-type: inline-size; }
+  .board { padding: 0 2.2cqw 1.6cqw; font-size: 1.9cqw; line-height: 1.4; color: var(--text); overflow-wrap: anywhere; }
+  .board > :first-child { margin-top: 0; }
+  .board h1 { font-size: 2.3em; line-height: 1.12; margin: .35em 0 .3em; }
+  .board h2 { font-size: 1.6em; line-height: 1.18; margin: .5em 0 .3em; color: var(--accent); }
+  .board h3 { font-size: 1.25em; margin: .5em 0 .25em; }
+  .board p { margin: .45em 0; }
+  .board ul, .board ol { margin: .4em 0; padding-left: 1.4em; }
+  .board li { margin: .2em 0; }
+  .board blockquote { margin: .6em 0; padding: .4em 1em; border-left: .25em solid var(--accent);
+    background: rgba(79,143,247,.08); border-radius: 0 .4em .4em 0; }
+  .board a { color: var(--accent); }
+  .board img { max-width: 100%; height: auto; border-radius: .4em; vertical-align: middle; }
+  .board hr { border: 0; border-top: 1px solid var(--panel-edge); margin: .9em 0; }
+  .board table { border-collapse: collapse; } .board td, .board th { border: 1px solid var(--panel-edge); padding: .3em .6em; }
+  .board font[size="1"] { font-size: .7em; } .board font[size="2"] { font-size: .85em; }
+  .board font[size="4"] { font-size: 1.25em; } .board font[size="5"] { font-size: 1.6em; }
+  .board font[size="6"] { font-size: 2.1em; } .board font[size="7"] { font-size: 2.8em; }
+
+  /* image slideshow: whole picture, letterboxed on black, cross-fading */
+  .slides-card { background: #000; border-color: #000; }
+  .slides { position: relative; flex: 1; min-height: 0; }
+  .slides img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+    opacity: 0; transition: opacity 1.2s ease; }
+  .slides img.on { opacity: 1; }
+  .slides .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 1.6vw; }
+
+  /* rotation indicator */
+  .dots { position: fixed; left: 50%; bottom: .7vw; transform: translateX(-50%); display: flex; gap: .6vw; }
+  .dots span { width: .55vw; height: .55vw; border-radius: 50%; background: var(--panel-edge); }
+  .dots span.on { background: var(--accent); }
+
+  /* status */
+  .status { position: fixed; right: 1vw; bottom: .6vw; font-size: .8vw; color: var(--muted); opacity: .7; }
+  .status.bad { color: var(--warn); opacity: 1; }
+
+  /* after hours: near-black so the TV/monitor can blank */
+  .after-hours { position: fixed; inset: 0; background: #000; display: none;
+    align-items: center; justify-content: center; flex-direction: column; color: #333; }
+  .after-hours .time { font-size: 6vw; font-variant-numeric: tabular-nums; }
+  body.closed .after-hours { display: flex; }
+  body.closed .app, body.closed .dots { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1 id="title">Dashboard</h1>
+    <div class="clock"><span class="date" id="date"></span><span class="time" id="time"></span></div>
+  </header>
+  <main id="main">
+    <section class="card" id="cal" data-comp="calendar">
+      <h2>Upcoming</h2>
+      <div class="agenda" id="agenda"><div class="agenda-inner" id="agenda-inner"><div class="empty">Loading calendar…</div></div></div>
+      <div class="grid" id="grid"></div>
+    </section>
+    <section class="panels" id="panels" data-comp="grafana"></section>
+    <section class="card" id="weather" data-comp="weather" hidden>
+      <h2 id="wx-title">Weather</h2>
+      <div class="wx" id="wx"><div class="empty">Loading weather…</div></div>
+    </section>
+    <section class="card" id="bdays" data-comp="birthdays" hidden>
+      <h2>Upcoming birthdays 🎂</h2>
+      <div class="bd-list" id="bd-list"></div>
+    </section>
+  </main>
+</div>
+<div class="dots" id="dots"></div>
+<div class="after-hours"><div class="time" id="ah-time"></div><div>Outside business hours</div></div>
+<div class="status" id="status"></div>
+
+<script>
+(() => {
+  let cfg = null, tz = undefined, configMtime = null, wakeLock = null;
+  const $ = id => document.getElementById(id);
+  const fmt = (opts) => new Intl.DateTimeFormat(undefined, { timeZone: tz, ...opts });
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+  // ---------- clock
+  function tick() {
+    const now = new Date();
+    const t = fmt({ hour: "numeric", minute: "2-digit" }).format(now);
+    $("time").textContent = t;
+    $("ah-time").textContent = t;
+    $("date").textContent = fmt({ weekday: "long", month: "long", day: "numeric" }).format(now);
+  }
+
+  // ---------- calendar
+  const dayKey = d => fmt({ year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  function dayLabel(d) {
+    const today = new Date(), tomorrow = new Date(Date.now() + 864e5);
+    if (dayKey(d) === dayKey(today)) return ["Today", true];
+    if (dayKey(d) === dayKey(tomorrow)) return ["Tomorrow", false];
+    return [fmt({ weekday: "long", month: "short", day: "numeric" }).format(d), false];
+  }
+
+  async function loadCalendar() {
+    try {
+      const r = await fetch("/api/calendar", { cache: "no-store" });
+      const data = await r.json();
+      const groups = new Map();
+      for (const ev of data.events || []) {
+        const k = dayKey(new Date(ev.start));
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(ev);
+      }
+      const now = Date.now();
+      let html = "";
+      // every day in the window gets a heading, even with nothing on it
+      for (let i = 0; i <= (cfg.calendar_days_ahead || 7); i++) {
+        const day = new Date(now + i * 864e5);
+        const evs = groups.get(dayKey(day)) || [];
+        const [label, isToday] = dayLabel(day);
+        html += `<div class="day"><div class="day-label${isToday ? " today" : ""}">${label}</div>`;
+        if (!evs.length) html += `<div class="noev">Nothing scheduled</div>`;
+        for (const ev of evs) {
+          const s = new Date(ev.start), e = new Date(ev.end);
+          const live = !ev.all_day && s <= now && e > now;
+          const when = ev.all_day ? "All day" : live ? "Now" : fmt({ hour: "numeric", minute: "2-digit" }).format(s);
+          html += `<div class="event${live ? " now" : ""}" style="--c:${esc(ev.color)}">
+            <div class="when">${when}</div>
+            <div class="what">${esc(ev.title)}${ev.location ? `<span class="where">${esc(ev.location)}</span>` : ""}</div></div>`;
+        }
+        html += "</div>";
+      }
+      $("agenda-inner").innerHTML = html || `<div class="empty">Nothing scheduled.</div>`;
+      calEvents = data.events || [];
+      renderGrid();
+      setStatus(data.errors && data.errors.length ? "Calendar: " + data.errors.join(", ") : "", !!(data.errors && data.errors.length));
+      startScroll();
+    } catch (e) {
+      setStatus("Calendar unavailable — retrying", true);
+    }
+  }
+
+  // week grid (full-screen calendar): one square per day, events listed inside
+  let calEvents = [];
+  function renderGrid() {
+    if (!$("cal").classList.contains("solo")) return;
+    const ndays = (cfg.calendar_days_ahead || 7) >= 13 ? 14 : 7;
+    const days = [], byDay = new Map();
+    for (let i = 0; i < ndays; i++) {
+      const d = new Date(Date.now() + i * 864e5);
+      days.push(d); byDay.set(dayKey(d), []);
+    }
+    const now = Date.now();
+    for (const ev of calEvents) {
+      // put multi-day events on every day they cover
+      const s = new Date(ev.start), e = new Date(ev.end);
+      const last = ev.all_day ? e.getTime() - 1 : Math.max(e.getTime() - 1, s.getTime());
+      for (let t = s.getTime(), guard = 0; guard < 62; t += 864e5, guard++) {
+        const k = dayKey(new Date(t));
+        if (byDay.has(k) && !byDay.get(k).includes(ev)) byDay.get(k).push(ev);
+        if (k === dayKey(new Date(last))) break;
+      }
+    }
+    const tm = d => fmt({ hour: "numeric", minute: "2-digit" }).format(d);
+    $("grid").innerHTML = days.map((d, i) => {
+      const evs = byDay.get(dayKey(d)).sort((a, b) => (b.all_day - a.all_day) || a.start.localeCompare(b.start));
+      const body = evs.map(ev => {
+        const s = new Date(ev.start), e = new Date(ev.end);
+        const live = !ev.all_day && s <= now && e > now;
+        const when = ev.all_day ? "All day" : live ? `Now – ${tm(e)}` : `${tm(s)} – ${tm(e)}`;
+        return `<div class="gev${live ? " now" : ""}" style="--c:${esc(ev.color)}">
+          <div class="t">${when}</div><div class="n">${esc(ev.title)}</div>
+          ${ev.location ? `<div class="l">${esc(ev.location)}</div>` : ""}</div>`;
+      }).join("") || `<div class="gnone">No events</div>`;
+      return `<div class="gday${i === 0 ? " today" : ""}">
+        <div class="gday-h"><span class="wd">${i === 0 ? "Today" : fmt({ weekday: "short" }).format(d)}</span>
+        <span class="dn">${fmt({ day: "numeric" }).format(d)}</span></div>
+        <div class="gday-b">${body}</div></div>`;
+    }).join("");
+    // if a day has more events than fit, hide the extras and say how many
+    requestAnimationFrame(() => {
+      for (const b of $("grid").querySelectorAll(".gday-b")) {
+        const items = [...b.querySelectorAll(".gev")];
+        let hidden = 0;
+        while (b.scrollHeight > b.clientHeight + 1 && items.length > 1) { items.pop().remove(); hidden++; }
+        if (hidden) {
+          b.insertAdjacentHTML("beforeend", `<div class="gmore">+${hidden} more</div>`);
+          if (b.scrollHeight > b.clientHeight + 1 && items.length > 1) {
+            items.pop().remove(); b.lastElementChild.textContent = `+${hidden + 1} more`;
+          }
+        }
+      }
+    });
+  }
+
+  // slow auto-scroll if the agenda overflows (TVs have no mouse)
+  let scrollTimer = null;
+  function startScroll() {
+    clearInterval(scrollTimer);
+    const box = $("agenda"), inner = $("agenda-inner");
+    inner.style.transition = "none"; inner.style.transform = "translateY(0)";
+    if ($("cal").hidden) return;
+    const overflow = inner.scrollHeight - box.clientHeight;
+    if (overflow <= 0) return;
+    let down = false;
+    scrollTimer = setInterval(() => {
+      down = !down;
+      inner.style.transition = `transform ${Math.max(8, overflow / 25)}s linear`;
+      inner.style.transform = down ? `translateY(-${overflow}px)` : "translateY(0)";
+    }, 20000);
+  }
+
+  // ---------- grafana
+  function buildPanels() {
+    const panels = cfg.grafana_panels || [];
+    const n = panels.length;
+    const cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+    const rows = Math.max(1, Math.ceil(n / cols));
+    const el = $("panels");
+    el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    el.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    el.innerHTML = panels.map(p => `<div class="card">${p.title ? `<h2>${esc(p.title)}</h2>` : ""}
+      <iframe src="${esc(p.url)}" loading="eager" referrerpolicy="no-referrer"></iframe></div>`).join("");
+  }
+  function reloadPanels() {
+    if (document.body.classList.contains("closed")) return;
+    for (const f of document.querySelectorAll("main iframe")) f.src = f.src;
+  }
+
+  // ---------- weather (Open-Meteo, via /api/weather)
+  const WMO = {
+    0: ["Clear", "☀️", "🌙"], 1: ["Mainly clear", "🌤️", "🌙"], 2: ["Partly cloudy", "⛅", "☁️"],
+    3: ["Overcast", "☁️"], 45: ["Fog", "🌫️"], 48: ["Freezing fog", "🌫️"],
+    51: ["Light drizzle", "🌦️"], 53: ["Drizzle", "🌦️"], 55: ["Heavy drizzle", "🌧️"],
+    56: ["Freezing drizzle", "🌧️"], 57: ["Freezing drizzle", "🌧️"],
+    61: ["Light rain", "🌦️"], 63: ["Rain", "🌧️"], 65: ["Heavy rain", "🌧️"],
+    66: ["Freezing rain", "🌧️"], 67: ["Freezing rain", "🌧️"],
+    71: ["Light snow", "🌨️"], 73: ["Snow", "🌨️"], 75: ["Heavy snow", "❄️"], 77: ["Snow grains", "🌨️"],
+    80: ["Showers", "🌦️"], 81: ["Showers", "🌧️"], 82: ["Heavy showers", "🌧️"],
+    85: ["Snow showers", "🌨️"], 86: ["Heavy snow showers", "❄️"],
+    95: ["Thunderstorm", "⛈️"], 96: ["Thunderstorm, hail", "⛈️"], 99: ["Thunderstorm, hail", "⛈️"],
+  };
+  const wmo = (code, isDay = 1) => {
+    const w = WMO[code] || ["—", "🌡️"];
+    return { text: w[0], icon: (!isDay && w[2]) || w[1] };
+  };
+  // Open-Meteo returns local wall-clock strings ("2026-11-23T21:00") already in the kiosk timezone
+  const hourLabel = s => { const h = +s.slice(11, 13); return `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`; };
+  const clockLabel = s => { const h = +s.slice(11, 13); return `${h % 12 || 12}:${s.slice(14, 16)} ${h < 12 ? "AM" : "PM"}`; };
+  const weekday = s => new Date(s + "T12:00:00Z").toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" });
+  const pop = p => (p >= 20 ? `💧${p}%` : "");
+
+  async function loadWeather() {
+    try {
+      const w = await (await fetch("/api/weather", { cache: "no-store" })).json();
+      if (w.error) throw new Error(w.error);
+      const deg = "°", c = w.current, d = w.daily, h = w.hourly;
+      const now = wmo(c.weather_code, c.is_day);
+      $("wx-title").textContent = `Weather · ${w.label}`;
+      const start = Math.max(0, h.time.findIndex(t => t >= c.time.slice(0, 13)));
+      let hours = "";
+      for (let i = start; i < Math.min(start + 12, h.time.length); i++) {
+        const x = wmo(h.weather_code[i], h.is_day[i]);
+        hours += `<div class="wx-hour"><div class="h">${i === start ? "Now" : hourLabel(h.time[i])}</div>
+          <div class="i">${x.icon}</div><div class="t">${Math.round(h.temperature_2m[i])}${deg}</div>
+          <div class="p">${pop(h.precipitation_probability[i])}</div></div>`;
+      }
+      let days = "";
+      for (let i = 0; i < d.time.length; i++) {
+        const x = wmo(d.weather_code[i]);
+        days += `<div class="wx-day${i === 0 ? " today" : ""}"><div class="d">${i === 0 ? "Today" : weekday(d.time[i])}</div>
+          <div class="i">${x.icon}</div>
+          <div><span class="hi">${Math.round(d.temperature_2m_max[i])}${deg}</span>
+          <span class="lo">${Math.round(d.temperature_2m_min[i])}${deg}</span></div>
+          <div class="p">${pop(d.precipitation_probability_max[i])}</div></div>`;
+      }
+      $("wx").innerHTML = `
+        <div class="wx-now">
+          <div class="icon">${now.icon}</div>
+          <div class="temp">${Math.round(c.temperature_2m)}${deg}</div>
+          <div>
+            <div class="desc">${now.text}</div>
+            <div class="meta">Feels like <b>${Math.round(c.apparent_temperature)}${deg}</b> ·
+              High <b>${Math.round(d.temperature_2m_max[0])}${deg}</b> · Low <b>${Math.round(d.temperature_2m_min[0])}${deg}</b><br>
+              Wind <b>${Math.round(c.wind_speed_10m)} km/h</b>${c.wind_gusts_10m > c.wind_speed_10m + 10 ? ` (gusts ${Math.round(c.wind_gusts_10m)})` : ""} ·
+              Humidity <b>${c.relative_humidity_2m}%</b><br>
+              Sunrise <b>${clockLabel(d.sunrise[0])}</b> · Sunset <b>${clockLabel(d.sunset[0])}</b></div>
+          </div>
+        </div>
+        <div class="wx-hours">${hours}</div>
+        <div class="wx-days">${days}</div>`;
+    } catch (e) {
+      if (!$("wx").querySelector(".wx-now")) $("wx").innerHTML = `<div class="empty">Weather unavailable — retrying</div>`;
+    }
+  }
+
+  // ---------- birthdays (from settings: [{name, date: "MM-DD"}])
+  function renderBirthdays() {
+    if ($("bdays").hidden) return;  // re-rendered whenever its screen comes up
+    const ahead = cfg.birthdays_days_ahead || 30;
+    // today's date in the kiosk's timezone, as a plain calendar date
+    const p = Object.fromEntries(fmt({ year: "numeric", month: "numeric", day: "numeric" })
+      .formatToParts(new Date()).map(x => [x.type, x.value]));
+    const today = Date.UTC(+p.year, +p.month - 1, +p.day);
+    const leap = y => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    const next = (bd) => {
+      let [m, d] = bd.date.split("-").map(Number);
+      for (const y of [+p.year, +p.year + 1]) {
+        const dd = (m === 2 && d === 29 && !leap(y)) ? 28 : d;  // Feb 29 → Feb 28 in other years
+        const t = Date.UTC(y, m - 1, dd);
+        if (t >= today) return { ...bd, t, days: Math.round((t - today) / 864e5) };
+      }
+    };
+    const list = (cfg.birthdays || []).filter(b => b && b.name && /^\d\d-\d\d$/.test(b.date || ""))
+      .map(next).filter(b => b && b.days <= ahead).sort((a, b) => a.t - b.t || a.name.localeCompare(b.name));
+    const utc = (opts) => new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ...opts });
+    $("bd-list").innerHTML = list.map(b => {
+      const d = new Date(b.t);
+      const when = b.days === 0 ? "Today! 🎉" : b.days === 1 ? "Tomorrow"
+        : b.days < 7 ? `This ${utc({ weekday: "long" }).format(d)}` : `${utc({ weekday: "long" }).format(d)} · in ${b.days} days`;
+      return `<div class="bd${b.days === 0 ? " today" : b.days < 7 ? " soon" : ""}">
+        <div class="bd-date"><span class="m">${utc({ month: "short" }).format(d)}</span><span class="d">${d.getUTCDate()}</span></div>
+        <div><div class="bd-name">${esc(b.name)}</div><div class="bd-when">${when}</div></div></div>`;
+    }).join("") || `<div class="empty">No birthdays in the next ${ahead} days.</div>`;
+    // keep it tidy: drop entries that don't fit rather than cutting one in half
+    requestAnimationFrame(() => {
+      const box = $("bd-list"), items = [...box.querySelectorAll(".bd")];
+      while (box.scrollHeight > box.clientHeight + 1 && items.length > 1) items.pop().remove();
+    });
+  }
+
+  // ---------- webboards: shrink the text until the whole post fits on screen
+  function fitBoard(sec) {
+    if (!sec || sec.hidden) return;
+    const wrap = sec.querySelector(".board-wrap"), board = sec.querySelector(".board");
+    let size = 1.9;
+    board.style.fontSize = size + "cqw";
+    while (board.scrollHeight > wrap.clientHeight + 1 && size > 0.8) {
+      size -= 0.05;
+      board.style.fontSize = size.toFixed(2) + "cqw";
+    }
+  }
+
+  // ---------- image slideshows (picks up where it left off each time its screen comes round)
+  let slideTimer = null;
+  const slidePos = {};
+  function stopSlides() { clearInterval(slideTimer); slideTimer = null; }
+  function startSlides(i) {
+    const s = screens[i], sec = document.querySelector(`[data-comp="slides${i}"]`), box = sec.querySelector(".slides");
+    const lib = cfg.images || [];
+    const urls = s.slideshow.files === "all" ? lib.map(im => im.url)
+      : lib.filter(im => (s.slideshow.files || []).includes(im.file)).map(im => im.url);
+    if (!urls.length) {
+      box.innerHTML = `<div class="empty">No images to show yet — upload some on the settings page.</div>`;
+      return;
+    }
+    const [a, b] = box.querySelectorAll("img");
+    let front = a.classList.contains("on") ? a : b, back = front === a ? b : a;
+    const show = (url) => {
+      const swap = () => { back.classList.add("on"); front.classList.remove("on"); [front, back] = [back, front]; };
+      if (front.classList.contains("on") && front.getAttribute("src") === url) return;  // already showing
+      if (back.getAttribute("src") === url && back.complete) return swap();             // cached: no load event
+      back.onload = swap;
+      back.src = url;
+    };
+    slidePos[i] = slidePos[i] ?? 0;
+    show(urls[slidePos[i] % urls.length]);
+    if (urls.length > 1) slideTimer = setInterval(() => {
+      slidePos[i] = (slidePos[i] + 1) % urls.length;
+      show(urls[slidePos[i]]);
+      new Image().src = urls[(slidePos[i] + 1) % urls.length];  // preload the next one
+    }, Math.max(3, s.slideshow.per || 10) * 1000);
+  }
+
+  // ---------- screen rotation
+  let screens = [], current = 0, rotateTimer = null;
+  function buildScreens() {
+    screens = (cfg.screens && cfg.screens.length) ? cfg.screens : [{ show: ["calendar", "grafana"] }];
+    // web-page screens each get their own card, loaded once and kept in the background
+    const boards = new Map((cfg.webboards || []).map(b => [b.id, b]));
+    screens.forEach((s, i) => {
+      if (s.board != null) {
+        // webboard: HTML was cleaned by the server when it was saved
+        const b = boards.get(s.board) || { name: "", html: "" };
+        const sec = document.createElement("section");
+        sec.className = "card"; sec.dataset.comp = "board" + i; sec.hidden = true;
+        sec.innerHTML = `${b.name ? `<h2>${esc(b.name)}</h2>` : ""}<div class="board-wrap"><div class="board">${b.html}</div></div>`;
+        sec.querySelectorAll(".board img").forEach(img => img.addEventListener("load", () => fitBoard(sec)));
+        $("main").appendChild(sec);
+        return;
+      }
+      if (s.slideshow) {
+        const sec = document.createElement("section");
+        sec.className = "card slides-card"; sec.dataset.comp = "slides" + i; sec.hidden = true;
+        sec.innerHTML = `<div class="slides"><img alt=""><img alt=""></div>`;
+        $("main").appendChild(sec);
+        return;
+      }
+      if (!s.url) return;
+      const sec = document.createElement("section");
+      sec.className = "card"; sec.dataset.comp = "page" + i; sec.hidden = true;
+      sec.innerHTML = `${s.title ? `<h2>${esc(s.title)}</h2>` : ""}<iframe src="${esc(s.url)}" loading="eager" referrerpolicy="no-referrer"></iframe>`;
+      $("main").appendChild(sec);
+    });
+    $("dots").innerHTML = screens.length > 1 ? screens.map(() => "<span></span>").join("") : "";
+  }
+  function showScreen(i) {
+    clearTimeout(rotateTimer);
+    current = i % screens.length;
+    const s = screens[current];
+    stopSlides();
+    const show = s.board != null ? ["board" + current] : s.slideshow ? ["slides" + current] : s.url ? ["page" + current]
+      : (s.show && s.show.length ? s.show : ["calendar", "grafana"]);
+    for (const el of $("main").children) {
+      const pos = show.indexOf(el.dataset.comp);
+      el.hidden = pos < 0;
+      el.style.order = pos;
+    }
+    // list-style parts (calendar, birthdays) get a side column next to wide parts (Grafana, weather, pages)
+    const narrow = new Set(["calendar", "birthdays"]), anyWide = show.some(c => !narrow.has(c));
+    $("main").style.gridTemplateColumns =
+      show.map(c => (narrow.has(c) && anyWide ? "28vw" : "1fr")).join(" ");
+    if (show.includes("birthdays")) requestAnimationFrame(renderBirthdays);
+    if (s.board != null) requestAnimationFrame(() => fitBoard(document.querySelector(`[data-comp="board${current}"]`)));
+    if (s.slideshow) startSlides(current);
+    const solo = show.length === 1 && show[0] === "calendar";
+    $("cal").classList.toggle("solo", solo);
+    $("cal").querySelector("h2").textContent = solo ? "This week" : "Upcoming";
+    if (solo) requestAnimationFrame(renderGrid);
+    [...$("dots").children].forEach((d, k) => d.classList.toggle("on", k === current));
+    requestAnimationFrame(startScroll);  // calendar size may have changed
+    if (screens.length > 1) rotateTimer = setTimeout(() => showScreen(current + 1), (s.seconds || 120) * 1000);
+  }
+
+  // ---------- business hours / wake lock / config changes
+  async function requestWake() {
+    try { if ("wakeLock" in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } } catch (_) { /* server-side inhibitor still covers this */ }
+  }
+  async function checkStatus() {
+    try {
+      const s = await (await fetch("/api/status", { cache: "no-store" })).json();
+      if (configMtime !== null && s.config_mtime !== configMtime) return location.reload();
+      if (cfg.version && s.version && s.version !== cfg.version) return location.reload();  // app was updated
+      const wasClosed = document.body.classList.contains("closed");
+      document.body.classList.toggle("closed", !s.business_hours);
+      if (s.business_hours) {
+        requestWake();
+        if (wasClosed) { loadCalendar(); reloadPanels(); if (cfg.weather_enabled) loadWeather(); showScreen(0); }
+      } else if (wakeLock) { wakeLock.release(); wakeLock = null; }
+    } catch (_) { setStatus("Server unreachable — retrying", true); }
+  }
+  function setStatus(msg, bad) {
+    const el = $("status");
+    el.textContent = msg || "Updated " + fmt({ hour: "numeric", minute: "2-digit" }).format(new Date());
+    el.classList.toggle("bad", !!bad);
+  }
+
+  // ---------- boot (retry until the server is up)
+  async function boot() {
+    try {
+      cfg = await (await fetch("/api/config", { cache: "no-store" })).json();
+    } catch (_) { setStatus("Waiting for server…", true); return setTimeout(boot, 5000); }
+    tz = cfg.timezone; configMtime = cfg.config_mtime;
+    $("title").textContent = cfg.title; document.title = cfg.title;
+    tick(); setInterval(tick, 1000);
+    buildPanels();
+    buildScreens();
+    showScreen(+new URLSearchParams(location.search).get("screen") || 0);  // ?screen=N to preview one
+    await checkStatus(); setInterval(checkStatus, 30000);
+    loadCalendar(); setInterval(loadCalendar, cfg.calendar_refresh_minutes * 60000);
+    if (cfg.weather_enabled) { loadWeather(); setInterval(loadWeather, 10 * 60000); }
+    setInterval(renderBirthdays, 10 * 60000);  // rolls over at midnight
+    setInterval(reloadPanels, cfg.grafana_reload_minutes * 60000);
+    // after a reboot the network/proxy may not be ready on first load: reload embedded pages once more
+    setTimeout(reloadPanels, 10000);
+    // periodic hard reload guards against slow memory growth in long-running iframes
+    setTimeout(() => location.reload(), cfg.full_page_reload_hours * 3600000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) checkStatus(); });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiosk Settings</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --edge:#dde2ea; --text:#1b2330; --muted:#677489; --accent:#2f6fde;
+          --danger:#c93c3c; --ok:#1f9d6b; --field:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0b0f17; --card:#131a26; --edge:#26324a; --text:#e8edf5; --muted:#8a96aa; --accent:#4f8ff7;
+            --danger:#ef6b6b; --ok:#38c793; --field:#0f1520; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui, "Segoe UI", Cantarell, sans-serif; }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 20px 16px 110px; }
+  h1 { font-size: 22px; margin: 4px 0 18px; display:flex; justify-content:space-between; align-items:center; gap:12px; }
+  h2 { font-size: 16px; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--edge); border-radius:12px; padding:16px; margin-bottom:16px; }
+  label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
+  input[type=text], input[type=url], input[type=password], input[type=number], input[type=time], select {
+    width:100%; padding:8px 10px; border:1px solid var(--edge); border-radius:8px; background:var(--field); color:var(--text); font:inherit; }
+  input[type=color] { width:44px; height:36px; padding:2px; border:1px solid var(--edge); border-radius:8px; background:var(--field); }
+  .row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+  .row > .grow { flex: 1 1 220px; }
+  .row > .small { flex: 0 0 120px; }
+  .item { border:1px solid var(--edge); border-radius:10px; padding:12px; margin-bottom:10px; }
+  .item-head { display:flex; align-items:center; gap:8px; justify-content:space-between; }
+  .item-head strong { font-size: 14px; }
+  .checks { display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
+  .checks label { display:flex; align-items:center; gap:6px; color:var(--text); font-size:14px; margin:0; }
+  button { font:inherit; border:1px solid var(--edge); background:var(--field); color:var(--text); border-radius:8px;
+           padding:7px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; padding:9px 18px; }
+  button.danger { color:var(--danger); }
+  button.icon { padding:4px 9px; }
+  button:disabled { opacity:.4; cursor:default; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:var(--card); border-top:1px solid var(--edge); }
+  .bar .wrap { padding:12px 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; }
+  .msg { font-size:14px; }
+  .msg.err { color:var(--danger); } .msg.ok { color:var(--ok); }
+  .msg ul { margin: 4px 0 0; padding-left: 18px; }
+  .login { max-width: 360px; margin: 12vh auto; }
+
+  /* webboard editor: toolbar + a TV-shaped dark preview that uses the kiosk's own text rules */
+  .wb-toolbar { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:12px 0 8px; padding:8px;
+    border:1px solid var(--edge); border-radius:10px; background:var(--field); }
+  .wb-toolbar select { width:auto; padding:5px 8px; }
+  .wb-toolbar button { padding:5px 9px; }
+  .wb-toolbar .sep { width:1px; align-self:stretch; background:var(--edge); margin:0 2px; }
+  .swatch { position:relative; display:inline-flex !important; align-items:center; margin:0 !important; padding:5px 9px;
+    border:1px solid var(--edge); border-radius:8px; cursor:pointer; color:var(--text) !important; font-size:15px !important; font-weight:600; }
+  .swatch input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+  .wb-frame { container-type:inline-size; aspect-ratio: 2.18; overflow:auto; border-radius:10px; border:1px solid #26324a;
+    background:#131a26; --text:#e8edf5; --accent:#4f8ff7; --panel-edge:#1f2a3c; color:var(--text); padding-top:1.6cqw; }
+  .wb-frame .board { min-height:100%; outline:none; }
+  .wb-frame .board:empty::before { content:"Start typing…"; color:#8a96aa; }
+  .board { padding: 0 2.2cqw 1.6cqw; font-size: 1.9cqw; line-height: 1.4; overflow-wrap: anywhere; }
+  .board > :first-child { margin-top: 0; }
+  .board h1 { font-size: 2.3em; line-height: 1.12; margin: .35em 0 .3em; }
+  .board h2 { font-size: 1.6em; line-height: 1.18; margin: .5em 0 .3em; color: var(--accent); }
+  .board h3 { font-size: 1.25em; margin: .5em 0 .25em; }
+  .board p { margin: .45em 0; }
+  .board ul, .board ol { margin: .4em 0; padding-left: 1.4em; }
+  .board li { margin: .2em 0; }
+  .board blockquote { margin: .6em 0; padding: .4em 1em; border-left: .25em solid var(--accent);
+    background: rgba(79,143,247,.08); border-radius: 0 .4em .4em 0; }
+  .board a { color: var(--accent); }
+  .board img { max-width: 100%; height: auto; border-radius: .4em; vertical-align: middle; }
+  .board hr { border: 0; border-top: 1px solid var(--panel-edge); margin: .9em 0; }
+  .board font[size="1"] { font-size: .7em; } .board font[size="2"] { font-size: .85em; }
+  .board font[size="4"] { font-size: 1.25em; } .board font[size="5"] { font-size: 1.6em; }
+  .board font[size="6"] { font-size: 2.1em; } .board font[size="7"] { font-size: 2.8em; }
+
+  /* tabs + image library */
+  .tabs { display:flex; gap:4px; border-bottom:1px solid var(--edge); margin:-6px 0 18px; overflow-x:auto; }
+  .tabs button { white-space:nowrap; flex:none; }
+  .tabs button { border:0; border-bottom:3px solid transparent; border-radius:0; background:none; padding:9px 14px;
+    color:var(--muted); font-weight:600; }
+  .tabs button.on { color:var(--text); border-bottom-color:var(--accent); }
+  .drop { border:2px dashed var(--edge); border-radius:12px; padding:22px; text-align:center; color:var(--muted); }
+  .drop.over { border-color:var(--accent); color:var(--text); }
+  .lib { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:12px; margin-top:14px; }
+  .lib figure { margin:0; border:1px solid var(--edge); border-radius:10px; overflow:hidden; background:var(--field); }
+  .lib img { display:block; width:100%; aspect-ratio:16/10; object-fit:cover; background:#000; }
+  .lib figcaption { display:flex; gap:6px; align-items:center; justify-content:space-between; padding:6px 8px; font-size:13px; }
+  .lib figcaption span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+
+<div id="login" class="wrap hidden">
+  <div class="card login">
+    <h2>Kiosk settings</h2>
+    <p class="hint">Enter the settings password.</p>
+    <form id="login-form">
+      <input type="password" id="pw" autocomplete="current-password" autofocus>
+      <div style="margin-top:12px; display:flex; gap:10px; align-items:center">
+        <button class="primary" type="submit">Log in</button><span id="login-msg" class="msg err"></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+  <div class="wrap">
+    <h1>Kiosk settings <button type="button" id="logout">Log out</button></h1>
+    <nav class="tabs" id="tabs">
+      <button type="button" data-tab="screens" class="on">Screens</button>
+      <button type="button" data-tab="webboards">Webboards</button>
+      <button type="button" data-tab="images">Images</button>
+      <button type="button" data-tab="calendar">Calendar</button>
+      <button type="button" data-tab="grafana">Grafana</button>
+      <button type="button" data-tab="birthdays">Birthdays</button>
+      <button type="button" data-tab="settings">Settings</button>
+    </nav>
+
+    <div class="card" data-tab="images">
+      <h2>Images</h2>
+      <p class="hint">Upload JPG or PNG pictures. To show them on the TV, go to the <b>Screens</b> tab and add a
+        screen of type <b>Images</b>. Uploads and deletions take effect right away (no Save needed).</p>
+      <label class="drop" id="img-drop">
+        <strong>Click to choose images</strong> or drag them here<br>
+        <span class="hint">JPG, JPEG or PNG · up to 15 MB each</span>
+        <input type="file" id="img-file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" multiple hidden>
+      </label>
+      <div id="img-msg" class="msg" style="margin-top:10px"></div>
+      <div class="lib" id="img-lib"></div>
+    </div>
+
+    <div class="card" data-tab="settings">
+      <h2>General</h2>
+      <label for="title">Title shown at the top of the screen</label>
+      <input type="text" id="title">
+    </div>
+
+    <div class="card" data-tab="screens">
+      <h2>Screens</h2>
+      <p class="hint">The kiosk shows these in order, then starts over. Each can show parts of the dashboard or any web page.</p>
+      <div id="screens"></div>
+      <button type="button" id="add-screen">+ Add screen</button>
+    </div>
+
+    <div class="card" data-tab="settings">
+      <h2>Business hours</h2>
+      <p class="hint">Outside these hours the screen goes dark so the TV can sleep.</p>
+      <div class="checks" id="days"></div>
+      <div class="row" style="margin-top:8px">
+        <div class="small"><label for="bh-start">From</label><input type="time" id="bh-start"></div>
+        <div class="small"><label for="bh-end">Until</label><input type="time" id="bh-end"></div>
+      </div>
+    </div>
+
+    <div class="card" data-tab="calendar">
+      <h2>Calendars</h2>
+      <p class="hint">Outlook: Settings → Calendar → Shared calendars → Publish a calendar, then copy the ICS link.</p>
+      <div id="calendars"></div>
+      <button type="button" id="add-cal">+ Add calendar</button>
+      <div class="row" style="margin-top:12px">
+        <div class="small"><label for="days-ahead">Days to show</label><input type="number" id="days-ahead" min="1" max="60"></div>
+      </div>
+    </div>
+
+    <div class="card" data-tab="grafana">
+      <h2>Grafana dashboards</h2>
+      <p class="hint">Use the dashboard's external share link (Share → Share externally).</p>
+      <div id="grafana"></div>
+      <button type="button" id="add-graf">+ Add dashboard</button>
+    </div>
+
+    <div class="card" data-tab="webboards">
+      <h2>Webboards</h2>
+      <p class="hint">Write news or notices here, then add a <b>Webboard</b> screen on the <b>Screens</b> tab to show one. The dark box is
+        the TV's shape: what you see is what the TV shows.</p>
+      <div class="row">
+        <div class="grow" id="wb-pick"><label for="wb-select">Board</label><select id="wb-select"></select></div>
+        <div><button type="button" id="wb-new">+ New board</button></div>
+      </div>
+      <p id="wb-empty" class="hint" style="margin-top:10px">No webboards yet.</p>
+      <div id="wb-editor-area">
+        <div class="row">
+          <div class="grow"><label for="wb-name">Board name (shown as its heading on the TV)</label><input type="text" id="wb-name"></div>
+          <div><button type="button" class="danger" id="wb-del">Delete board</button></div>
+        </div>
+        <div class="wb-toolbar" id="wb-toolbar">
+          <select id="wb-block" title="Paragraph style">
+            <option value="">Style…</option><option value="<p>">Normal text</option><option value="<h1>">Big headline</option>
+            <option value="<h2>">Headline</option><option value="<h3>">Sub-heading</option><option value="<blockquote>">Callout box</option></select>
+          <select id="wb-size" title="Text size">
+            <option value="">Size…</option><option value="2">Small</option><option value="3">Normal</option>
+            <option value="5">Large</option><option value="6">Huge</option></select>
+          <span class="sep"></span>
+          <button type="button" data-cmd="bold" title="Bold"><b>B</b></button>
+          <button type="button" data-cmd="italic" title="Italic"><i>I</i></button>
+          <button type="button" data-cmd="underline" title="Underline"><u>U</u></button>
+          <button type="button" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+          <label class="swatch" title="Text colour"><span style="border-bottom:3px solid #f2b84b">A</span><input type="color" id="wb-color" value="#f2b84b"></label>
+          <label class="swatch" title="Highlight colour"><span style="background:#5a4a12;padding:0 3px">ab</span><input type="color" id="wb-hilite" value="#5a4a12"></label>
+          <span class="sep"></span>
+          <button type="button" data-cmd="insertUnorderedList" title="Bullet list">• List</button>
+          <button type="button" data-cmd="insertOrderedList" title="Numbered list">1. List</button>
+          <button type="button" data-cmd="justifyLeft" title="Align left">⇤</button>
+          <button type="button" data-cmd="justifyCenter" title="Centre">↔</button>
+          <button type="button" data-cmd="justifyRight" title="Align right">⇥</button>
+          <span class="sep"></span>
+          <button type="button" data-cmd="createLink" title="Link">🔗</button>
+          <button type="button" data-cmd="image" title="Insert image">🖼 Image</button>
+          <button type="button" data-cmd="insertHorizontalRule" title="Divider line">―</button>
+          <button type="button" data-cmd="removeFormat" title="Clear formatting">⌫ Clear</button>
+          <button type="button" data-cmd="undo" title="Undo">↶</button>
+          <button type="button" data-cmd="redo" title="Redo">↷</button>
+          <input type="file" id="wb-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+        </div>
+        <div class="wb-frame" id="wb-frame"><div class="board" id="wb-edit" contenteditable="true" spellcheck="true"></div></div>
+        <p id="wb-fit" class="hint hidden" style="margin-top:8px">⚠ This is longer than the screen. The TV will shrink the text to fit.</p>
+      </div>
+    </div>
+
+    <div class="card" data-tab="birthdays">
+      <h2>Birthdays</h2>
+      <p class="hint">Shown on the "Birthdays" panel. Add a screen showing <b>Birthdays</b> on the <b>Screens</b> tab to put it in the rotation.</p>
+      <div id="birthdays"></div>
+      <button type="button" id="add-bday">+ Add birthday</button>
+      <div class="row" style="margin-top:12px">
+        <div class="small"><label for="bd-ahead">Show the next (days)</label><input type="number" id="bd-ahead" min="1" max="366"></div>
+      </div>
+    </div>
+
+    <div class="card" data-tab="settings">
+      <h2>Weather</h2>
+      <div class="checks"><label><input type="checkbox" id="wx-on"> Show weather</label></div>
+      <div class="row" id="wx-fields">
+        <div class="grow"><label for="wx-city">City (add province or country if needed, e.g. "London, Ontario")</label><input type="text" id="wx-city"></div>
+        <div class="small"><label for="wx-units">Units</label>
+          <select id="wx-units"><option value="metric">°C</option><option value="imperial">°F</option></select></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="bar" id="save-bar"><div class="wrap">
+    <div id="msg" class="msg"></div>
+    <button class="primary" type="button" id="save">Save</button>
+  </div></div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const DAYS = [["mon","Mon"],["tue","Tue"],["wed","Wed"],["thu","Thu"],["fri","Fri"],["sat","Sat"],["sun","Sun"]];
+  const PARTS = [["calendar","Calendar"],["grafana","Grafana"],["weather","Weather"],["birthdays","Birthdays"]];
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  let state = null, dirty = false;
+
+  async function api(path, opts = {}) {
+    const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", "X-Kiosk-Admin": "1" }, credentials: "same-origin" });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("login"); }
+    return { ok: r.ok, data };
+  }
+  const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+  const attr = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+  const markDirty = () => { dirty = true; setMsg("Unsaved changes", ""); };
+
+  function showLogin(text) {
+    $("app").classList.add("hidden"); $("login").classList.remove("hidden");
+    $("login-msg").textContent = text || ""; $("pw").focus();
+  }
+  async function showApp() {
+    const { data } = await api("/api/settings");
+    library = (await api("/api/images")).data.images || [];
+    renderLibrary();
+    state = data;
+    state.weather = state.weather || null;
+    $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+    render(); dirty = false; setMsg("");
+    showTab(location.hash.slice(1));
+  }
+
+  // ---------- render
+  function render() {
+    $("title").value = state.title || "";
+    const bh = state.business_hours || { days: [], start: "08:00", end: "17:00" };
+    $("days").innerHTML = DAYS.map(([k, n]) =>
+      `<label><input type="checkbox" value="${k}" ${bh.days.includes(k) ? "checked" : ""}> ${n}</label>`).join("");
+    $("bh-start").value = bh.start; $("bh-end").value = bh.end;
+    $("days-ahead").value = state.calendar_days_ahead ?? 7;
+    $("wx-on").checked = !!state.weather;
+    $("wx-city").value = state.weather?.city || "";
+    $("wx-units").value = state.weather?.units || "metric";
+    $("wx-fields").classList.toggle("hidden", !state.weather);
+    $("bd-ahead").value = state.birthdays_days_ahead ?? 30;
+    renderScreens(); renderCalendars(); renderGrafana(); renderBirthdays(); renderBoards();
+  }
+
+  // ---------- tabs
+  const TABS = [...document.querySelectorAll("#tabs button")].map(b => b.dataset.tab);
+  function showTab(tab) {
+    if (!TABS.includes(tab)) tab = TABS[0];
+    document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+    document.querySelectorAll(".card[data-tab]").forEach(c => c.classList.toggle("hidden", c.dataset.tab !== tab));
+    $("save-bar").classList.toggle("hidden", tab === "images");  // image changes save instantly
+    if (tab === "screens") renderScreens();  // picks up new boards/images
+    if (tab === "webboards") requestAnimationFrame(checkFit);
+    try { history.replaceState(null, "", "#" + tab); } catch (_) {}
+  }
+  document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+  // ---------- image library (uploads take effect immediately)
+  let library = [];
+  const imgMsg = (t, kind) => { $("img-msg").className = "msg " + (kind || ""); $("img-msg").textContent = t; };
+  function renderLibrary() {
+    $("img-lib").innerHTML = library.map(im => `<figure>
+        <img src="${attr(im.url)}" alt="${attr(im.name)}" loading="lazy">
+        <figcaption><span title="${attr(im.name)}">${attr(im.name)}</span>
+          <button type="button" class="icon danger" data-del="${attr(im.file)}" title="Delete">✕</button></figcaption>
+      </figure>`).join("") || `<p class="hint">No images uploaded yet.</p>`;
+    $("img-lib").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      const im = library.find(x => x.file === b.dataset.del);
+      if (!im || !confirm(`Delete "${im.name}"? It will be removed from any slideshow.`)) return;
+      const { ok, data } = await api("/api/images/delete", { method: "POST", body: JSON.stringify({ file: im.file }) });
+      if (!ok) return imgMsg(data.error || "Could not delete.", "err");
+      library = data.images; renderLibrary();
+      // keep unsaved screen edits in step with the library
+      for (const s of state.screens) if (Array.isArray(s.slideshow?.files))
+        s.slideshow.files = s.slideshow.files.filter(f => f !== im.file);
+      imgMsg(`Deleted "${im.name}".`, "ok");
+    });
+  }
+  async function uploadToLibrary(files) {
+    const ok = [...files].filter(f => /\.(jpe?g|png)$/i.test(f.name) && /^image\/(jpeg|png)$/.test(f.type));
+    const skipped = files.length - ok.length;
+    let done = 0, failed = [];
+    for (const f of ok) {
+      imgMsg(`Uploading ${done + 1} of ${ok.length}…`);
+      try {
+        const r = await fetch("/api/images", { method: "POST", body: f, credentials: "same-origin",
+          headers: { "X-Kiosk-Admin": "1", "X-Image-Type": f.type, "X-File-Name": encodeURIComponent(f.name) } });
+        const data = await r.json().catch(() => ({}));
+        if (r.status === 401) return showLogin();
+        if (r.ok) { library = data.images; done++; } else failed.push(`${f.name}: ${data.error || "failed"}`);
+      } catch (e) { failed.push(`${f.name}: could not reach the kiosk`); }
+    }
+    renderLibrary();
+    const parts = [];
+    if (done) parts.push(`Uploaded ${done} image${done > 1 ? "s" : ""}.`);
+    if (skipped) parts.push(`Skipped ${skipped} file${skipped > 1 ? "s" : ""} (only JPG, JPEG or PNG).`);
+    if (failed.length) parts.push(failed.join(" · "));
+    imgMsg(parts.join(" "), failed.length || skipped ? "err" : "ok");
+  }
+  $("img-file").onchange = () => { const f = [...$("img-file").files]; $("img-file").value = ""; if (f.length) uploadToLibrary(f); };
+  ["dragenter", "dragover"].forEach(ev => $("img-drop").addEventListener(ev, e => { e.preventDefault(); $("img-drop").classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => $("img-drop").addEventListener(ev, () => $("img-drop").classList.remove("over")));
+  $("img-drop").addEventListener("drop", e => { e.preventDefault(); uploadToLibrary([...e.dataTransfer.files]); });
+
+  // ---------- webboards (rich-text editor)
+  let curBoard = null;
+  function renderBoards() {
+    const list = state.webboards = state.webboards || [];
+    if (!list.some(b => b.id === curBoard)) curBoard = list[0]?.id ?? null;
+    $("wb-select").innerHTML = list.map(b =>
+      `<option value="${attr(b.id)}" ${b.id === curBoard ? "selected" : ""}>${attr(b.name || "(untitled)")}</option>`).join("");
+    $("wb-editor-area").classList.toggle("hidden", !curBoard);
+    $("wb-empty").classList.toggle("hidden", !!curBoard);
+    $("wb-pick").classList.toggle("hidden", !curBoard);
+    const b = list.find(x => x.id === curBoard);
+    if (b) { $("wb-name").value = b.name || ""; $("wb-edit").innerHTML = b.html || "<p><br></p>"; checkFit(); }
+  }
+  const board = () => state.webboards.find(x => x.id === curBoard);
+  function syncBoard() { const b = board(); if (b) { b.html = $("wb-edit").innerHTML; markDirty(); checkFit(); } }
+  function checkFit() {
+    const f = $("wb-frame");
+    $("wb-fit").classList.toggle("hidden", f.scrollHeight <= f.clientHeight + 1);
+  }
+  function cmd(name, value = null, css = false) {
+    $("wb-edit").focus();
+    document.execCommand("styleWithCSS", false, css);
+    document.execCommand(name, false, value);
+    syncBoard();
+  }
+  async function uploadImage(file) {
+    if (!/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return setMsg("Only PNG, JPEG, GIF or WebP images.", "err");
+    setMsg("Uploading image…", "");
+    try {
+      const r = await fetch("/api/media", { method: "POST", body: file, credentials: "same-origin",
+        headers: { "X-Kiosk-Admin": "1", "X-Image-Type": file.type } });
+      const data = await r.json().catch(() => ({}));
+      if (r.status === 401) return showLogin();
+      if (!r.ok) return setMsg(data.error || "Upload failed.", "err");
+      $("wb-edit").focus();
+      if (savedRange) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(savedRange); }
+      document.execCommand("insertImage", false, data.url);
+      $("wb-edit").querySelectorAll("img").forEach(img => img.onload = checkFit);
+      syncBoard(); setMsg("Image added — remember to Save.", "");
+    } catch (e) { setMsg("Upload failed.", "err"); }
+  }
+  let savedRange = null;
+  document.addEventListener("selectionchange", () => {
+    const sel = getSelection();
+    if (sel.rangeCount && $("wb-edit").contains(sel.anchorNode)) savedRange = sel.getRangeAt(0).cloneRange();
+  });
+
+  function renderBirthdays() {
+    const list = state.birthdays = state.birthdays || [];
+    const box = $("birthdays"); box.innerHTML = "";
+    list.forEach((b, i) => {
+      const [m, d] = (b.date || "01-01").split("-").map(Number);
+      const node = el(`<div class="item" data-i="${i}">
+        <div class="row">
+          <div class="grow"><label>Name</label><input type="text" data-f="name" value="${attr(b.name)}"></div>
+          <div class="small"><label>Month</label><select data-f="m">${MONTHS.map((n, k) =>
+            `<option value="${k + 1}" ${k + 1 === m ? "selected" : ""}>${n}</option>`).join("")}</select></div>
+          <div class="small" style="flex-basis:80px"><label>Day</label><input type="number" min="1" max="31" data-f="d" value="${d}"></div>
+          <div><button type="button" class="icon danger" data-act="del" title="Remove">✕</button></div>
+        </div>
+      </div>`);
+      const sync = () => {
+        const mm = node.querySelector('[data-f="m"]').value, dd = node.querySelector('[data-f="d"]').value;
+        b.name = node.querySelector('[data-f="name"]').value;
+        b.date = `${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+        markDirty();
+      };
+      node.querySelectorAll("[data-f]").forEach(inp => inp.oninput = inp.onchange = sync);
+      box.appendChild(node);
+    });
+    wireList(box, list, renderBirthdays);
+  }
+
+  function moveButtons(i, n) {
+    return `<button type="button" class="icon" data-act="up" ${i === 0 ? "disabled" : ""} title="Move up">↑</button>
+            <button type="button" class="icon" data-act="down" ${i === n - 1 ? "disabled" : ""} title="Move down">↓</button>
+            <button type="button" class="icon danger" data-act="del" title="Remove">✕</button>`;
+  }
+  function wireList(container, list, rerender) {
+    container.querySelectorAll("[data-act]").forEach(b => b.onclick = () => {
+      const i = +b.closest(".item").dataset.i, act = b.dataset.act;
+      if (act === "del") list.splice(i, 1);
+      if (act === "up") [list[i - 1], list[i]] = [list[i], list[i - 1]];
+      if (act === "down") [list[i + 1], list[i]] = [list[i], list[i + 1]];
+      markDirty(); rerender();
+    });
+  }
+
+  function renderScreens() {
+    const list = state.screens = state.screens || [];
+    const box = $("screens"); box.innerHTML = "";
+    const boards = state.webboards || [];
+    list.forEach((s, i) => {
+      const type = s.board != null ? "board" : s.slideshow ? "images" : s.url != null ? "page" : "parts";
+      const ss = s.slideshow || { files: "all", per: 10 };
+      const node = el(`<div class="item" data-i="${i}">
+        <div class="item-head"><strong>Screen ${i + 1}</strong><span>${moveButtons(i, list.length)}</span></div>
+        <div class="row">
+          <div class="grow"><label>Name</label><input type="text" data-f="name" value="${attr(s.name)}"></div>
+          <div class="small"><label>Show for (seconds)</label><input type="number" min="10" max="3600" data-f="seconds" value="${s.seconds ?? 120}"></div>
+          <div class="small" style="flex-basis:150px"><label>Type</label><select data-f="type">
+            <option value="parts" ${type === "parts" ? "selected" : ""}>Dashboard</option>
+            <option value="board" ${type === "board" ? "selected" : ""}>Webboard</option>
+            <option value="images" ${type === "images" ? "selected" : ""}>Images</option>
+            <option value="page" ${type === "page" ? "selected" : ""}>Web page</option></select></div>
+        </div>
+        <div class="${type === "parts" ? "" : "hidden"}"><label>Show</label><div class="checks">${PARTS.map(([k, n]) =>
+          `<label><input type="checkbox" data-part="${k}" ${(s.show || []).includes(k) ? "checked" : ""}> ${n}</label>`).join("")}</div></div>
+        <div class="${type === "board" ? "" : "hidden"}"><label>Webboard</label>${boards.length
+          ? `<select data-f="board">${boards.map(b =>
+              `<option value="${attr(b.id)}" ${b.id === s.board ? "selected" : ""}>${attr(b.name || "(untitled)")}</option>`).join("")}</select>`
+          : `<p class="hint" style="margin:4px 0 0">No webboards yet — create one on the Webboards tab.</p>`}</div>
+        <div class="${type === "images" ? "" : "hidden"}">
+          <div class="row">
+            <div class="grow"><label>Which images</label><div class="checks">
+              <label><input type="radio" name="ss-${i}" data-ss="all" ${ss.files === "all" ? "checked" : ""}> All uploaded images</label>
+              <label><input type="radio" name="ss-${i}" data-ss="pick" ${ss.files === "all" ? "" : "checked"}> Only the ones I pick</label></div></div>
+            <div class="small"><label>Seconds per image</label><input type="number" min="3" max="600" data-ss="per" value="${ss.per ?? 10}"></div>
+          </div>
+          <div class="${ss.files === "all" ? "hidden" : ""}">${library.length
+            ? `<div class="lib" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr));margin-top:8px">${library.map(im =>
+                `<figure><img src="${attr(im.url)}" alt=""><figcaption><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--text)">
+                  <input type="checkbox" data-pick="${attr(im.file)}" ${Array.isArray(ss.files) && ss.files.includes(im.file) ? "checked" : ""}>
+                  <span>${attr(im.name)}</span></label></figcaption></figure>`).join("")}</div>`
+            : `<p class="hint" style="margin:6px 0 0">No images uploaded yet — use the Images tab at the top.</p>`}</div>
+        </div>
+        <div class="${type === "page" ? "" : "hidden"}"><div class="row">
+          <div class="grow"><label>Web page link</label><input type="url" data-f="url" value="${attr(s.url)}" placeholder="https://…"></div>
+          <div class="grow"><label>Heading (optional)</label><input type="text" data-f="title" value="${attr(s.title)}"></div></div></div>
+      </div>`);
+      node.querySelectorAll("[data-f]").forEach(inp => inp.oninput = inp.onchange = () => {
+        const f = inp.dataset.f;
+        if (f === "type") {
+          delete s.show; delete s.url; delete s.title; delete s.board; delete s.slideshow;
+          if (inp.value === "page") s.url = "";
+          else if (inp.value === "board") s.board = boards[0]?.id ?? "";
+          else if (inp.value === "images") s.slideshow = { files: "all", per: 10 };
+          else s.show = ["calendar"];
+          markDirty(); return renderScreens();
+        }
+        s[f] = f === "seconds" ? parseInt(inp.value, 10) : inp.value;
+        if (f === "url" && !inp.value) s.url = "";
+        markDirty();
+      });
+      node.querySelectorAll("[data-ss]").forEach(inp => inp.oninput = inp.onchange = () => {
+        const k = inp.dataset.ss;
+        if (k === "per") { s.slideshow.per = parseInt(inp.value, 10) || 10; markDirty(); return; }
+        if (k === "all") s.slideshow.files = "all";
+        if (k === "pick") s.slideshow.files = [];
+        markDirty(); renderScreens();
+      });
+      node.querySelectorAll("[data-pick]").forEach(cb => cb.onchange = () => {
+        s.slideshow.files = [...node.querySelectorAll("[data-pick]:checked")].map(c => c.dataset.pick);
+        markDirty();
+      });
+      node.querySelectorAll("[data-part]").forEach(cb => cb.onchange = () => {
+        // keep the order consistent: calendar, grafana, weather
+        const on = new Set([...node.querySelectorAll("[data-part]:checked")].map(c => c.dataset.part));
+        s.show = PARTS.map(p => p[0]).filter(k => on.has(k));
+        markDirty();
+      });
+      box.appendChild(node);
+    });
+    wireList(box, list, renderScreens);
+  }
+
+  function renderCalendars() {
+    const list = state.calendars = state.calendars || [];
+    const box = $("calendars"); box.innerHTML = "";
+    list.forEach((c, i) => {
+      const node = el(`<div class="item" data-i="${i}">
+        <div class="item-head"><strong>${attr(c.name) || "Calendar " + (i + 1)}</strong><span>${moveButtons(i, list.length)}</span></div>
+        <div class="row">
+          <div class="grow"><label>Name</label><input type="text" data-f="name" value="${attr(c.name)}"></div>
+          <div><label>Color</label><input type="color" data-f="color" value="${attr(c.color || "#4f8ff7")}"></div>
+        </div>
+        <label>ICS link</label><input type="url" data-f="ics_url" value="${attr(c.ics_url)}" placeholder="https://outlook.office365.com/…/calendar.ics">
+      </div>`);
+      node.querySelectorAll("[data-f]").forEach(inp => inp.oninput = () => { c[inp.dataset.f] = inp.value; markDirty(); });
+      box.appendChild(node);
+    });
+    wireList(box, list, renderCalendars);
+  }
+
+  function renderGrafana() {
+    const list = state.grafana_panels = state.grafana_panels || [];
+    const box = $("grafana"); box.innerHTML = "";
+    list.forEach((p, i) => {
+      const node = el(`<div class="item" data-i="${i}">
+        <div class="item-head"><strong>${attr(p.title) || "Dashboard " + (i + 1)}</strong><span>${moveButtons(i, list.length)}</span></div>
+        <div class="row">
+          <div class="grow"><label>Heading</label><input type="text" data-f="title" value="${attr(p.title)}"></div>
+          <div class="grow"><label>External share link</label><input type="url" data-f="url" value="${attr(p.url)}" placeholder="https://key2comm.grafana.net/public-dashboards/…"></div>
+        </div>
+      </div>`);
+      node.querySelectorAll("[data-f]").forEach(inp => inp.oninput = () => { p[inp.dataset.f] = inp.value; markDirty(); });
+      box.appendChild(node);
+    });
+    wireList(box, list, renderGrafana);
+  }
+
+  // ---------- general fields
+  $("title").oninput = () => { state.title = $("title").value; markDirty(); };
+  $("days").onchange = () => {
+    state.business_hours.days = [...$("days").querySelectorAll("input:checked")].map(c => c.value); markDirty();
+  };
+  $("bh-start").onchange = () => { state.business_hours.start = $("bh-start").value; markDirty(); };
+  $("bh-end").onchange = () => { state.business_hours.end = $("bh-end").value; markDirty(); };
+  $("days-ahead").oninput = () => { state.calendar_days_ahead = parseInt($("days-ahead").value, 10); markDirty(); };
+  $("wx-on").onchange = () => {
+    state.weather = $("wx-on").checked ? { city: $("wx-city").value || "Toronto, Ontario", units: $("wx-units").value, refresh_minutes: 15 } : null;
+    $("wx-city").value = state.weather?.city || ""; $("wx-fields").classList.toggle("hidden", !state.weather); markDirty();
+  };
+  $("wx-city").oninput = () => { if (state.weather) state.weather.city = $("wx-city").value; markDirty(); };
+  $("wx-units").onchange = () => { if (state.weather) state.weather.units = $("wx-units").value; markDirty(); };
+  $("add-screen").onclick = () => { state.screens.push({ name: "", show: ["calendar"], seconds: 120 }); markDirty(); renderScreens(); };
+  $("add-cal").onclick = () => { state.calendars.push({ name: "", color: "#4f8ff7", ics_url: "" }); markDirty(); renderCalendars(); };
+  $("add-bday").onclick = () => { state.birthdays.push({ name: "", date: "01-01" }); markDirty(); renderBirthdays(); };
+  $("bd-ahead").oninput = () => { state.birthdays_days_ahead = parseInt($("bd-ahead").value, 10) || null; markDirty(); };
+  // webboard controls
+  $("wb-select").onchange = () => { curBoard = $("wb-select").value; renderBoards(); };
+  $("wb-new").onclick = () => {
+    const id = "board-" + Date.now().toString(36);
+    state.webboards.push({ id, name: "New board", html: "<h1>Headline</h1><p>Write your news here.</p>" });
+    curBoard = id; markDirty(); renderBoards(); renderScreens();
+    $("wb-name").select();
+  };
+  $("wb-del").onclick = () => {
+    const b = board(); if (!b) return;
+    const users = state.screens.filter(s => s.board === b.id);
+    if (!confirm(`Delete "${b.name}"?` + (users.length ? `\nThe ${users.length} screen(s) showing it will be removed too.` : ""))) return;
+    state.screens = state.screens.filter(s => s.board !== b.id);
+    state.webboards = state.webboards.filter(x => x !== b);
+    curBoard = null; markDirty(); renderBoards(); renderScreens();
+  };
+  $("wb-name").oninput = () => {
+    const b = board(); if (!b) return;
+    b.name = $("wb-name").value;
+    $("wb-select").selectedOptions[0].textContent = b.name || "(untitled)";
+    markDirty();
+  };
+  $("wb-name").onchange = () => renderScreens();
+  $("wb-edit").oninput = syncBoard;
+  // toolbar: mousedown keeps the text selection in the editor
+  $("wb-toolbar").addEventListener("mousedown", e => { if (e.target.closest("button")) e.preventDefault(); });
+  $("wb-toolbar").addEventListener("click", e => {
+    const bt = e.target.closest("button[data-cmd]"); if (!bt) return;
+    const c = bt.dataset.cmd;
+    if (c === "createLink") {
+      const url = prompt("Link address (https://…):", "https://");
+      if (url && /^(https?:\/\/|mailto:)/i.test(url)) cmd("createLink", url);
+    } else if (c === "image") $("wb-file").click();
+    else cmd(c, bt.dataset.val || null);
+  });
+  $("wb-block").onchange = () => { cmd("formatBlock", $("wb-block").value); $("wb-block").value = ""; };
+  $("wb-size").onchange = () => { cmd("fontSize", $("wb-size").value); $("wb-size").value = ""; };
+  $("wb-color").oninput = () => cmd("foreColor", $("wb-color").value);
+  $("wb-hilite").oninput = () => cmd("hiliteColor", $("wb-hilite").value, true);
+  $("wb-file").onchange = () => { const f = $("wb-file").files[0]; $("wb-file").value = ""; if (f) uploadImage(f); };
+  // pasted or dropped images get uploaded; pasted text keeps simple formatting (cleaned when saved)
+  $("wb-edit").addEventListener("paste", e => {
+    const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith("image/"));
+    if (f) { e.preventDefault(); uploadImage(f); }
+  });
+  $("wb-edit").addEventListener("drop", e => {
+    const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith("image/"));
+    if (f) { e.preventDefault(); uploadImage(f); }
+  });
+  window.addEventListener("resize", checkFit);
+
+  $("add-graf").onclick = () => { state.grafana_panels.push({ title: "", url: "" }); markDirty(); renderGrafana(); };
+
+  // ---------- save / login / logout
+  function setMsg(text, kind, problems) {
+    const m = $("msg"); m.className = "msg " + (kind || "");
+    m.innerHTML = attr(text) + (problems && problems.length ? "<ul>" + problems.map(p => `<li>${attr(p)}</li>`).join("") + "</ul>" : "");
+  }
+  $("save").onclick = async () => {
+    $("save").disabled = true;
+    try {
+      const { ok, data } = await api("/api/settings", { method: "POST", body: JSON.stringify(state) });
+      if (ok) {
+        // reload what was stored (webboard HTML is cleaned on save) so the editor shows exactly what the TV shows
+        state = (await api("/api/settings")).data; render();
+        dirty = false; setMsg("Saved. The kiosk will update within 30 seconds.", "ok");
+      }
+      else setMsg(data.error || "Could not save.", "err", data.problems);
+    } catch (e) { if (e.message !== "login") setMsg("Could not reach the kiosk.", "err"); }
+    $("save").disabled = false;
+  };
+  $("login-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const { ok, data } = await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("pw").value }) });
+    $("pw").value = "";
+    if (ok) showApp(); else showLogin(data.error || "Could not log in.");
+  };
+  $("logout").onclick = async () => { await api("/api/logout", { method: "POST" }); showLogin(); };
+  window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  (async () => {
+    const r = await fetch("/api/session", { cache: "no-store" });
+    const s = await r.json();
+    if (s.authed) showApp();
+    else showLogin(s.password_set ? "" : "No password set yet — run set-password.sh on the kiosk.");
+  })();
+})();
+</script>
+</body>
+</html>

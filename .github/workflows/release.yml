@@ -1,0 +1,30 @@
+# Push a tag like v1.2.0 and this builds the installer and publishes a GitHub Release.
+# Kiosks pick it up on their next nightly check (outside business hours).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # to create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Check the tag
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Tag must look like v1.2.0"; exit 1; }
+      - name: Build the installer
+        run: bash make-package.sh --no-config --version "${GITHUB_REF_NAME#v}" --repo "$GITHUB_REPOSITORY"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            office-kiosk-installer.sh office-kiosk-installer.sh.sha256 office-kiosk.tar.gz \
+            --title "$GITHUB_REF_NAME" --generate-notes

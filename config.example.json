@@ -1,0 +1,24 @@
+{
+  "title": "Office Dashboard",
+  "port": 8080,
+  "timezone": "America/Toronto",
+  "business_hours": {
+    "days": ["mon", "tue", "wed", "thu", "fri"],
+    "start": "07:30",
+    "end": "18:00"
+  },
+  "calendars": [],
+  "calendar_days_ahead": 7,
+  "calendar_refresh_minutes": 5,
+  "grafana_panels": [],
+  "grafana_reload_minutes": 30,
+  "grafana_proxy": { "upstream": "https://key2comm.grafana.net", "port": 8081 },
+  "weather": { "city": "Toronto, Ontario", "units": "metric", "refresh_minutes": 15 },
+  "birthdays": [],
+  "birthdays_days_ahead": 30,
+  "screens": [
+    { "name": "Calendar", "show": ["calendar"], "seconds": 120 },
+    { "name": "Weather", "show": ["weather"], "seconds": 120 }
+  ],
+  "full_page_reload_hours": 1
+}

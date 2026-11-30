@@ -1,0 +1,17 @@
+# Local to each kiosk: never commit these (config.json holds the calendar links, which act like passwords)
+config.json
+config.json.bak
+config.json.tmp
+admin_password.json
+admin_tls_*.pem
+media/
+
+# Generated
+.venv/
+__pycache__/
+wheels/
+VERSION
+UPDATE_REPO
+office-kiosk.tar.gz
+office-kiosk-installer.sh
+office-kiosk-installer.sh.sha256
