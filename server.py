@@ -4,13 +4,17 @@
 - Serves the dashboard page from ./static
 - /api/config    -> display settings (no secrets beyond what's in config.json)
 - /api/calendar  -> upcoming events merged from the ICS feeds in config.json
+- /api/sports    -> next 7 days of games for teams on Sports screens (ESPN)
 - /api/status    -> whether we're inside business hours
+- settings page (/api/system) -> machine health and installed vs newest GitHub release
 - Keeps the GNOME session awake during business hours (idle inhibitor) and
   lets the screen blank normally outside them.
 """
 import datetime as dt
 import json
 import os
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +38,7 @@ try:  # written by make-package.sh; the dashboard reloads itself when this chang
         APP_VERSION = _f.read().strip() or "dev"
 except OSError:
     APP_VERSION = "dev"
+STARTED_AT = time.time()
 
 
 def log(*a):
@@ -128,7 +133,7 @@ def get_calendar(cfg):
 # ---------------------------------------------------------------- weather
 # Open-Meteo: free, no API key. Location comes from config "weather": {"city": ...}
 # (or explicit "latitude"/"longitude").
-_wx_cache = {"at": 0.0, "key": None, "data": None}
+_wx_cache = {"at": 0.0, "key": None, "data": None, "error": None}
 _wx_lock = threading.Lock()
 _geo_cache = {}
 
@@ -183,13 +188,184 @@ def get_weather(cfg):
         stale = _wx_cache["data"] is None or _wx_cache["key"] != key or time.time() - _wx_cache["at"] > ttl
         if stale:
             try:
-                _wx_cache.update(data=fetch_weather(cfg), key=key, at=time.time())
+                _wx_cache.update(data=fetch_weather(cfg), key=key, at=time.time(), error=None)
             except Exception as exc:  # keep showing the last good forecast
                 log("weather error:", exc)
+                _wx_cache["error"] = str(exc)
                 if _wx_cache["data"] is None or _wx_cache["key"] != key:
                     return {"error": str(exc)}
                 _wx_cache["at"] = time.time() - ttl + 120  # retry in 2 min
         return _wx_cache["data"]
+
+
+# ---------------------------------------------------------------- sports
+# ESPN's public site API: free, no key. Teams picked on the settings page are kept in
+# config "sports": {"teams": [{"league": "nhl", "id": "21", "name": ..., "abbr": ...}]}; a screen
+# {"sports": {"teams": ["nhl:21", ...], "layout": "grid" | "cards"}} shows their next 7 days.
+SPORTS = {"nhl": "hockey/nhl", "mlb": "baseball/mlb", "nba": "basketball/nba"}
+SPORTS_TEAM_ID_RE = re.compile(r"^\d{1,6}$")
+ESPN_API = "https://site.api.espn.com/apis/site/v2/sports"
+ESPN_LOGO_RE = re.compile(r"^https://a\.espncdn\.com/[A-Za-z0-9/._-]{1,200}\.png$")
+SPORTS_SCHEDULE_TTL = 30 * 60   # a team's season schedule
+SPORTS_LIVE_TTL = 60            # today's scoreboard, only fetched while a picked team is playing
+_sports_cache = {}              # url -> (fetched_at, data)
+_sports_lock = threading.Lock()
+_sports_status = {"at": 0.0, "error": None}
+
+
+def _espn(path, ttl):
+    """GET an ESPN feed, cached for ttl seconds; on failure keep using the last good copy."""
+    url = f"{ESPN_API}/{path}"
+    with _sports_lock:
+        hit = _sports_cache.get(url)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        data = _get_json(url)
+    except Exception as exc:
+        log("sports error:", url, exc)
+        _sports_status["error"] = str(exc)
+        if not hit:
+            raise
+        with _sports_lock:  # try again in 2 minutes
+            _sports_cache[url] = (time.time() - ttl + min(ttl, 120), hit[1])
+        return hit[1]
+    with _sports_lock:
+        now = time.time()
+        for k in [k for k, (at, _) in _sports_cache.items() if now - at > 2 * 86400]:
+            del _sports_cache[k]  # old daily scoreboards
+        _sports_cache[url] = (now, data)
+    _sports_status.update(at=time.time(), error=None)
+    return data
+
+
+def _espn_logos(team):
+    """(logo for light backgrounds, logo for dark backgrounds), ESPN CDN links only."""
+    light = dark = ""
+    for lg in team.get("logos") or []:
+        rel, href = lg.get("rel") or [], str(lg.get("href", ""))
+        if not ESPN_LOGO_RE.match(href) or "scoreboard" in rel:
+            continue
+        if "dark" in rel and not dark:
+            dark = href
+        elif "default" in rel and not light:
+            light = href
+    return light, dark or light
+
+
+def sports_teams(league):
+    """All teams in a league: [{id, name, abbr, color, logo, logo_dark}], sorted by name."""
+    data = _espn(f"{SPORTS[league]}/teams", 24 * 3600)
+    out = []
+    for item in data["sports"][0]["leagues"][0]["teams"]:
+        t = item["team"]
+        light, dark = _espn_logos(t)
+        color = str(t.get("color") or "")
+        out.append({"id": str(t["id"]), "name": str(t.get("displayName", "")), "abbr": str(t.get("abbreviation", "")),
+                    "color": "#" + color if re.fullmatch(r"[0-9a-fA-F]{6}", color) else "",
+                    "logo": light, "logo_dark": dark})
+    return sorted(out, key=lambda t: t["name"])
+
+
+def _score(c):
+    s = c.get("score")
+    return str(s.get("displayValue", "")) if isinstance(s, dict) else ("" if s is None else str(s))
+
+
+def _sports_game(event, team_id):
+    """One game from the point of view of team_id (None if that team isn't in it)."""
+    comp = (event.get("competitions") or [{}])[0]
+    teams = comp.get("competitors") or []
+    us = next((c for c in teams if str(c.get("team", {}).get("id")) == team_id), None)
+    them = next((c for c in teams if c is not us), None)
+    if not us or not them:
+        return None
+    st = (comp.get("status") or {}).get("type") or {}
+    opp = them.get("team") or {}
+    light, dark = _espn_logos(opp)
+    tv = []
+    for b in comp.get("broadcasts") or []:
+        for n in ([b.get("media", {}).get("shortName")] if b.get("media") else b.get("names") or []):
+            if n and n not in tv:
+                tv.append(str(n))
+    return {
+        "id": str(event.get("id")),
+        "start": dt.datetime.fromisoformat(event["date"].replace("Z", "+00:00")).isoformat(),
+        "state": st.get("state", "pre"),          # pre / in / post
+        "detail": str(st.get("shortDetail", "")),  # "Final/OT", "2nd 10:32", "Postponed"
+        "off": st.get("name") in ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_SUSPENDED"),
+        "home": us.get("homeAway") == "home",
+        "opp": {"abbr": str(opp.get("abbreviation", "")), "name": str(opp.get("shortDisplayName") or opp.get("displayName", "")),
+                "logo": light, "logo_dark": dark},
+        "us": _score(us), "them": _score(them), "win": us.get("winner"),
+        "tv": tv[:3],
+    }
+
+
+def _sports_live(league, games):
+    """Put live scores from the league's scoreboard onto games that are on now."""
+    now = dt.datetime.now(dt.timezone.utc)
+    eastern = ZoneInfo("America/New_York")  # ESPN's scoreboard days are US Eastern dates
+    for g in games:
+        start = dt.datetime.fromisoformat(g["start"])
+        if g["state"] == "post" or g["off"] or not (now - dt.timedelta(hours=8) <= start <= now + dt.timedelta(minutes=10)):
+            continue
+        day = start.astimezone(eastern).strftime("%Y%m%d")
+        try:
+            board = _espn(f"{SPORTS[league]}/scoreboard?dates={day}", SPORTS_LIVE_TTL)
+        except Exception:
+            continue
+        ev = next((e for e in board.get("events") or [] if str(e.get("id")) == g["id"]), None)
+        team_id = g.get("_team")
+        live = _sports_game(ev, team_id) if ev else None
+        if live:
+            g.update({k: live[k] for k in ("state", "detail", "off", "us", "them", "win")})
+
+
+def get_sports(cfg):
+    """The next 7 days (kiosk time) for every team shown on a Sports screen."""
+    zone = tz(cfg)
+    today = dt.datetime.now(zone).date()
+    days = [today + dt.timedelta(days=d) for d in range(7)]
+    start = dt.datetime.combine(today, dt.time(), zone)
+    end = start + dt.timedelta(days=7)
+    wanted = {k for s in cfg.get("screens", []) for k in ((s.get("sports") or {}).get("teams") or [])}
+    picked = {f"{t['league']}:{t['id']}": t for t in (cfg.get("sports") or {}).get("teams", [])}
+    teams, errors = {}, []
+    for key in sorted(wanted & set(picked)):
+        t = picked[key]
+        league, tid = t["league"], t["id"]
+        info = {"league": league, "name": t.get("name", ""), "abbr": t.get("abbr", ""), "color": "", "logo": "",
+                "logo_dark": "", "games": [], "last": None}
+        try:
+            meta = next((m for m in sports_teams(league) if m["id"] == tid), None)
+            if meta:
+                info.update({k: meta[k] for k in ("name", "abbr", "color", "logo", "logo_dark")})
+            sched = _espn(f"{SPORTS[league]}/teams/{tid}/schedule", SPORTS_SCHEDULE_TTL)
+        except Exception as exc:
+            errors.append(f"{info['name'] or key}: {exc}")
+            teams[key] = info
+            continue
+        games = []
+        for ev in sched.get("events") or []:
+            try:
+                g = _sports_game(ev, tid)
+            except (KeyError, ValueError):
+                continue
+            if not g:
+                continue
+            when = dt.datetime.fromisoformat(g["start"])
+            if start <= when < end or g["state"] == "in":
+                g["_team"] = tid
+                games.append(g)
+            elif when < start and g["state"] == "post" and not g["off"]:
+                info["last"] = g  # events are in date order: ends as the most recent result
+        _sports_live(league, games)
+        for g in games:
+            g.pop("_team", None)
+        info["games"] = sorted(games, key=lambda g: g["start"])
+        teams[key] = info
+    return {"days": [d.isoformat() for d in days], "teams": teams, "errors": errors}
 
 
 # ---------------------------------------------------------------- keep-awake
@@ -334,7 +510,7 @@ def panel_url(cfg, url):
 ADMIN_DIR = os.path.join(BASE, "admin")
 PASSWORD_PATH = os.path.join(BASE, "admin_password.json")
 EDITABLE_KEYS = ["title", "business_hours", "calendars", "calendar_days_ahead",
-                 "grafana_panels", "weather", "birthdays", "birthdays_days_ahead", "webboards", "screens"]
+                 "grafana_panels", "weather", "birthdays", "birthdays_days_ahead", "webboards", "sports", "screens"]
 COMPONENTS = {"calendar", "grafana", "weather", "birthdays"}
 SESSION_SECONDS = 12 * 3600
 LOGIN_MAX_FAILURES = 5          # wrong passwords allowed ...
@@ -606,6 +782,22 @@ def validate_settings(s):
             continue
         board_ids.add(b["id"])
         b["html"] = sanitize_html(b.get("html", ""))  # cleaned before it is saved
+    sp = s.get("sports")
+    if sp is None:
+        sp = s["sports"] = {"teams": []}
+    picked = set()
+    if not isinstance(sp, dict) or not isinstance(sp.get("teams"), list) or len(sp["teams"]) > 40:
+        errs.append("Sports teams are invalid.")
+    else:
+        for t in sp["teams"]:
+            if (not isinstance(t, dict) or t.get("league") not in SPORTS or not SPORTS_TEAM_ID_RE.match(str(t.get("id", "")))
+                    or not isinstance(t.get("name", ""), str) or len(t.get("name", "")) > 80
+                    or not isinstance(t.get("abbr", ""), str) or len(t.get("abbr", "")) > 8):
+                errs.append("Sports teams are invalid.")
+                break
+            picked.add(f"{t['league']}:{t['id']}")
+        sp["teams"] = [{k: str(t[k]) for k in ("league", "id", "name", "abbr") if k in t}
+                       for t in sp["teams"] if isinstance(t, dict)]
     w = s.get("weather")
     if w is not None and (not isinstance(w, dict) or not str(w.get("city", "")).strip()):
         errs.append("Weather needs a city (or turn weather off).")
@@ -631,6 +823,17 @@ def validate_settings(s):
         elif sc.get("url") is not None:
             if not _is_url(sc["url"]):
                 errs.append(f"Screen {i}: the web page link must start with http:// or https://.")
+        elif sc.get("sports") is not None:
+            ss = sc["sports"]
+            keys = ss.get("teams") if isinstance(ss, dict) else None
+            if not isinstance(keys, list) or not keys:
+                errs.append(f"Screen {i}: pick at least one team to show.")
+            elif len(keys) > 8 or len(set(keys)) != len(keys):
+                errs.append(f"Screen {i}: show at most 8 teams.")
+            elif not set(keys) <= picked:
+                errs.append(f"Screen {i}: some of its teams aren't picked on the Sports tab anymore.")
+            elif ss.get("layout", "grid") not in ("grid", "cards"):
+                errs.append(f"Screen {i}: pick a layout.")
         else:
             show = sc.get("show")
             if not isinstance(show, list) or not show or not set(show) <= COMPONENTS:
@@ -746,6 +949,166 @@ def library_delete(file):
     return library_list(cfg)
 
 
+# ---- status page: machine health and installed vs newest release
+STATE_DIR = os.path.expanduser("~/.local/share/office-kiosk")  # update.sh writes update-status.json here
+DEFAULT_REPO = "seankann/linux-office-kiosk"
+RELEASE_TTL = 30 * 60   # ask GitHub at most this often (unauthenticated limit is 60/hour)
+_release_cache = {"at": 0.0, "repo": None, "data": None}
+_release_lock = threading.Lock()
+_awake_keeper = None    # set in main()
+
+
+def update_repo(cfg):
+    """The GitHub repo updates come from, picked the same way as update.sh."""
+    repo = str((cfg.get("update") or {}).get("repo") or "")
+    if not repo:
+        try:
+            with open(os.path.join(BASE, "UPDATE_REPO")) as f:
+                repo = f.read().strip()
+        except OSError:
+            pass
+    repo = repo or DEFAULT_REPO
+    return repo if re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) else None
+
+
+def _semver(v):
+    m = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)", str(v or ""))
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def latest_release(cfg, force=False):
+    """Newest GitHub release, cached. force=True re-asks GitHub (but not more than every 15 s)."""
+    repo = update_repo(cfg)
+    if not repo:
+        return {"repo": None, "error": "No valid GitHub repo is set (config.json \"update\": {\"repo\": ...})."}
+    with _release_lock:
+        c = _release_cache
+        age = time.time() - c["at"]
+        if c["data"] and c["repo"] == repo and (age < 15 or (not force and age < RELEASE_TTL)):
+            return c["data"]
+        prev = c["data"] if c["repo"] == repo and c["data"] else {}
+        data = {"repo": repo, "checked": time.time(), "error": None}
+        api = os.environ.get("KIOSK_UPDATE_API", "https://api.github.com")  # same override as update.sh
+        try:
+            req = urllib.request.Request(f"{api}/repos/{repo}/releases/latest",
+                                         headers={"Accept": "application/vnd.github+json",
+                                                  "User-Agent": "office-kiosk-status"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                rel = json.load(r)
+            tag = str(rel.get("tag_name") or "")
+            assets = {a.get("name") for a in rel.get("assets", [])}
+            data.update(tag=tag, version=tag[1:] if tag.startswith("v") else tag,
+                        published=rel.get("published_at"), url=rel.get("html_url"),
+                        installable={"office-kiosk-installer.sh", "office-kiosk-installer.sh.sha256"} <= assets)
+        except urllib.error.HTTPError as exc:
+            data["error"] = {404: "No releases have been published yet.",
+                             403: "GitHub's rate limit was reached; try again later.",
+                             429: "GitHub's rate limit was reached; try again later."}.get(
+                exc.code, f"GitHub answered {exc.code}.")
+        except Exception as exc:
+            log("release check error:", exc)
+            data["error"] = "Couldn't reach GitHub."
+        if data["error"] and prev.get("version"):  # keep the last good answer, flagged as stale
+            data = dict(prev, error=data["error"], checked=data["checked"])
+        c.update(at=time.time(), repo=repo, data=data)
+        return data
+
+
+def _read_file(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def _update_timer():
+    """Next and last run of the nightly update timer, as unix times (None if unknown)."""
+    try:
+        out = subprocess.run(["systemctl", "--user", "show", "office-kiosk-update.timer", "--timestamp=unix",
+                              "-p", "NextElapseUSecRealtime,LastTriggerUSec,ActiveState"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return {"active": None, "next": None, "last": None}
+    props = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    ts = lambda v: int(v[1:]) if re.fullmatch(r"@\d+", v or "") else None  # noqa: E731
+    return {"active": props.get("ActiveState") == "active",
+            "next": ts(props.get("NextElapseUSecRealtime")), "last": ts(props.get("LastTriggerUSec"))}
+
+
+def _browser_running():
+    profile = os.path.join(STATE_DIR, "firefox-profile")
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            cmd = _read_file(f"/proc/{pid}/cmdline").replace("\0", " ")
+            if "firefox" in cmd and profile in cmd:
+                return True
+    return False
+
+
+def system_status(force_release=False):
+    cfg = load_config()
+    # ---- versions
+    rel = latest_release(cfg, force=force_release)
+    cur, new = _semver(APP_VERSION), _semver(rel.get("version"))
+    if not new:
+        state = "unknown"
+    elif not cur:
+        state = "local"       # dev checkout or git-<id> install: not comparable
+    elif cur < new:
+        state = "behind"
+    elif cur > new:
+        state = "ahead"
+    else:
+        state = "current"
+    try:
+        last_update = json.loads(_read_file(os.path.join(STATE_DIR, "update-status.json"), "null"))
+    except ValueError:
+        last_update = None
+    # ---- machine
+    mem = {}
+    for line in _read_file("/proc/meminfo").splitlines():
+        k, _, v = line.partition(":")
+        if k in ("MemTotal", "MemAvailable"):
+            mem[k] = int(v.split()[0]) * 1024
+    disk = shutil.disk_usage(BASE)
+    os_name = next((ln.split("=", 1)[1].strip().strip('"') for ln in _read_file("/etc/os-release").splitlines()
+                    if ln.startswith("PRETTY_NAME=")), platform.system())
+    try:
+        ips = subprocess.run(["hostname", "-I"], capture_output=True, text=True, timeout=5).stdout.split()
+    except Exception:
+        ips = []
+    try:
+        uptime = float(_read_file("/proc/uptime", "0").split()[0])
+    except (ValueError, IndexError):
+        uptime = None
+    # ---- dashboard feeds
+    cal = _cal_cache["data"] or {}
+    awake = _awake_keeper is not None and _awake_keeper.proc is not None and _awake_keeper.proc.poll() is None
+    return {
+        "version": {"installed": APP_VERSION, "latest": rel, "state": state,
+                    "auto": bool((cfg.get("update") or {}).get("auto", True)),
+                    "last_update": last_update, "timer": _update_timer(),
+                    "dev_checkout": os.path.isdir(os.path.join(BASE, ".git"))},
+        "system": {"hostname": platform.node(), "os": os_name, "kernel": platform.release(),
+                   "python": platform.python_version(), "ips": ips[:4], "uptime": uptime,
+                   "service_uptime": time.time() - STARTED_AT,
+                   "load": list(os.getloadavg()), "cpus": os.cpu_count(),
+                   "mem_total": mem.get("MemTotal"), "mem_available": mem.get("MemAvailable"),
+                   "disk_total": disk.total, "disk_free": disk.free},
+        "kiosk": {"business_hours": in_business_hours(cfg), "kept_awake": awake,
+                  "inhibit_enabled": _awake_keeper is not None, "browser": _browser_running(),
+                  "screens": len(cfg.get("screens", [])),
+                  "calendars": len(cfg.get("calendars", [])),
+                  "calendar_updated": _cal_cache["at"] or None, "calendar_errors": cal.get("errors", []),
+                  "weather_enabled": bool(cfg.get("weather")),
+                  "weather_updated": _wx_cache["at"] or None, "weather_error": _wx_cache.get("error"),
+                  "sports_teams": len((cfg.get("sports") or {}).get("teams", [])),
+                  "sports_updated": _sports_status["at"] or None, "sports_error": _sports_status["error"]},
+        "now": time.time(),
+    }
+
+
 class AdminHandler(SimpleHTTPRequestHandler):
     timeout = 60           # drop idle/slow connections
     secure_cookie = False  # set when served over HTTPS
@@ -808,11 +1171,27 @@ class AdminHandler(SimpleHTTPRequestHandler):
             if not self._authed():
                 return self._json({"error": "Please log in."}, 401)
             return self._json({"images": library_list()})
+        if path == "/api/system":
+            if not self._authed():
+                return self._json({"error": "Please log in."}, 401)
+            force = "refresh=1" in (self.path.split("?", 1)[1:] or [""])[0].split("&")
+            return self._json(system_status(force_release=force))
+        if path == "/api/sports/teams":
+            if not self._authed():
+                return self._json({"error": "Please log in."}, 401)
+            league = urllib.parse.parse_qs(self.path.partition("?")[2]).get("league", [""])[0]
+            if league not in SPORTS:
+                return self._json({"error": "Unknown league."}, 400)
+            try:
+                return self._json({"teams": sports_teams(league)})
+            except Exception as exc:
+                return self._json({"error": f"Couldn't get the team list from ESPN: {exc}"}, 502)
         if path == "/api/settings":
             if not self._authed():
                 return self._json({"error": "Please log in."}, 401)
             cfg = load_config()
-            defaults = {"birthdays": [], "birthdays_days_ahead": 30, "calendar_days_ahead": 7, "webboards": []}
+            defaults = {"birthdays": [], "birthdays_days_ahead": 30, "calendar_days_ahead": 7, "webboards": [],
+                        "sports": {"teams": []}}
             return self._json({k: cfg.get(k, defaults.get(k)) for k in EDITABLE_KEYS})
         self.send_error(404)
 
@@ -968,6 +1347,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(get_calendar(cfg))
             if path == "/api/weather":
                 return self._json(get_weather(cfg))
+            if path == "/api/sports":
+                return self._json(get_sports(cfg))
             if path.startswith("/media/"):
                 serve_media(self, path)
                 return
@@ -1024,7 +1405,9 @@ def main():
         threading.Thread(target=admin_srv.serve_forever, daemon=True).start()
         log(f"settings page on {'https' if admin.get('tls', True) else 'http'}://<this-machine>:{ap}")
     if "--no-inhibit" not in sys.argv:
-        AwakeKeeper().start()
+        global _awake_keeper
+        _awake_keeper = AwakeKeeper()
+        _awake_keeper.start()
     if proxy_upstream(cfg):
         pp = proxy_port(cfg)
         threading.Thread(target=ThreadingHTTPServer(("127.0.0.1", pp), GrafanaProxy).serve_forever,

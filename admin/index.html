@@ -87,6 +87,44 @@
   .lib figcaption { display:flex; gap:6px; align-items:center; justify-content:space-between; padding:6px 8px; font-size:13px; }
   .lib figcaption span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .hidden { display:none !important; }
+
+  /* sports: team picker + per-screen team order */
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--edge); border-radius:999px;
+    padding:3px 4px 3px 10px; font-size:13px; background:var(--field); }
+  .chip .lg { color:var(--muted); font-size:11px; font-weight:700; letter-spacing:.04em; }
+  .chip button { border:0; padding:2px 7px; border-radius:999px; }
+  .sp-teams { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:6px; margin-top:12px; }
+  .sp-teams label { display:flex; align-items:center; gap:8px; margin:0; padding:6px 8px; border:1px solid var(--edge);
+    border-radius:8px; color:var(--text); font-size:14px; cursor:pointer; }
+  .sp-teams label.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 10%, var(--field)); }
+  .sp-teams img { width:26px; height:26px; object-fit:contain; flex:none; }
+  .sp-order { display:flex; flex-direction:column; gap:4px; }
+  .sp-o { display:flex; justify-content:space-between; align-items:center; gap:8px; border:1px solid var(--edge);
+    border-radius:8px; padding:4px 8px; min-height:38px; }
+  .sp-o label { margin:0; display:flex; gap:8px; align-items:center; color:var(--text); font-size:14px; }
+  .sp-o.off label { color:var(--muted); }
+
+  /* status tab */
+  :root { --warn:#b7791f; } @media (prefers-color-scheme: dark) { :root { --warn:#e6b450; } }
+  .card-head { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap; }
+  .vers { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin:12px 0; }
+  .ver { border:1px solid var(--edge); border-radius:10px; padding:12px 14px; }
+  .ver .k { font-size:13px; color:var(--muted); }
+  .ver .v { font-size:26px; font-weight:700; margin:2px 0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .ver .s { font-size:13px; color:var(--muted); } .ver a { color:var(--accent); }
+  .badge { display:inline-flex; align-items:center; gap:8px; font-weight:600; padding:8px 12px; border-radius:8px;
+    border:1px solid currentColor; }
+  .badge.ok { color:var(--ok); } .badge.warn { color:var(--warn); } .badge.err { color:var(--danger); }
+  .badge.muted { color:var(--muted); }
+  .badge + p { margin:8px 0 0; }
+  .kv { display:grid; grid-template-columns:minmax(120px, max-content) 1fr; gap:8px 18px; margin:10px 0 0; }
+  .kv dt { color:var(--muted); font-size:14px; } .kv dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:7px; background:var(--muted); }
+  .dot.ok { background:var(--ok); } .dot.warn { background:var(--warn); } .dot.err { background:var(--danger); }
+  .meter { height:6px; border-radius:3px; background:var(--edge); margin-top:5px; max-width:320px; overflow:hidden; }
+  .meter i { display:block; height:100%; background:var(--accent); }
+  .meter i.warn { background:var(--warn); } .meter i.err { background:var(--danger); }
 </style>
 </head>
 <body>
@@ -108,14 +146,36 @@
   <div class="wrap">
     <h1>Kiosk settings <button type="button" id="logout">Log out</button></h1>
     <nav class="tabs" id="tabs">
-      <button type="button" data-tab="screens" class="on">Screens</button>
+      <button type="button" data-tab="status" class="on">Status</button>
+      <button type="button" data-tab="screens">Screens</button>
       <button type="button" data-tab="webboards">Webboards</button>
       <button type="button" data-tab="images">Images</button>
       <button type="button" data-tab="calendar">Calendar</button>
       <button type="button" data-tab="grafana">Grafana</button>
+      <button type="button" data-tab="sports">Sports</button>
       <button type="button" data-tab="birthdays">Birthdays</button>
       <button type="button" data-tab="settings">Settings</button>
     </nav>
+
+    <div class="card" data-tab="status">
+      <div class="card-head"><h2>Software version</h2>
+        <button type="button" id="st-check">Check GitHub now</button></div>
+      <div class="vers">
+        <div class="ver"><div class="k">Installed on this kiosk</div><div class="v" id="st-cur">…</div><div class="s" id="st-cur-s"></div></div>
+        <div class="ver"><div class="k">Latest on GitHub</div><div class="v" id="st-new">…</div><div class="s" id="st-new-s"></div></div>
+      </div>
+      <div id="st-badge"></div>
+      <dl class="kv" id="st-upd"></dl>
+    </div>
+    <div class="card" data-tab="status">
+      <h2>Dashboard</h2>
+      <dl class="kv" id="st-kiosk"></dl>
+    </div>
+    <div class="card" data-tab="status">
+      <h2>System</h2>
+      <dl class="kv" id="st-sys"></dl>
+      <p class="hint" style="margin:12px 0 0" id="st-when"></p>
+    </div>
 
     <div class="card" data-tab="images">
       <h2>Images</h2>
@@ -138,7 +198,7 @@
 
     <div class="card" data-tab="screens">
       <h2>Screens</h2>
-      <p class="hint">The kiosk shows these in order, then starts over. Each can show parts of the dashboard or any web page.</p>
+      <p class="hint">The kiosk shows these in order, then starts over. Each can show parts of the dashboard, sports schedules, a webboard, images or any web page.</p>
       <div id="screens"></div>
       <button type="button" id="add-screen">+ Add screen</button>
     </div>
@@ -218,6 +278,20 @@
       </div>
     </div>
 
+    <div class="card" data-tab="sports">
+      <h2>Sports teams</h2>
+      <p class="hint">Pick the teams to follow, then add a <b>Sports</b> screen on the <b>Screens</b> tab to show their games
+        for the next 7 days, with live scores while they play. Schedules come from ESPN.</p>
+      <label>Your teams</label>
+      <div class="chips" id="sp-picked"></div>
+      <div class="row" style="margin-top:10px">
+        <div class="small"><label for="sp-league">League</label><select id="sp-league">
+          <option value="nhl">NHL</option><option value="mlb">MLB</option><option value="nba">NBA</option></select></div>
+        <div class="grow"><label for="sp-filter">Find a team</label><input type="text" id="sp-filter" placeholder="Type part of a name…"></div>
+      </div>
+      <div class="sp-teams" id="sp-teams"></div>
+    </div>
+
     <div class="card" data-tab="birthdays">
       <h2>Birthdays</h2>
       <p class="hint">Shown on the "Birthdays" panel. Add a screen showing <b>Birthdays</b> on the <b>Screens</b> tab to put it in the rotation.</p>
@@ -264,18 +338,20 @@
   const markDirty = () => { dirty = true; setMsg("Unsaved changes", ""); };
 
   function showLogin(text) {
+    clearInterval(statusTimer);
     $("app").classList.add("hidden"); $("login").classList.remove("hidden");
     $("login-msg").textContent = text || ""; $("pw").focus();
   }
-  async function showApp() {
+  async function showApp(tab) {
     const { data } = await api("/api/settings");
     library = (await api("/api/images")).data.images || [];
     renderLibrary();
     state = data;
     state.weather = state.weather || null;
+    state.sports = state.sports || { teams: [] };
     $("login").classList.add("hidden"); $("app").classList.remove("hidden");
     render(); dirty = false; setMsg("");
-    showTab(location.hash.slice(1));
+    showTab(tab || location.hash.slice(1));
   }
 
   // ---------- render
@@ -291,7 +367,7 @@
     $("wx-units").value = state.weather?.units || "metric";
     $("wx-fields").classList.toggle("hidden", !state.weather);
     $("bd-ahead").value = state.birthdays_days_ahead ?? 30;
-    renderScreens(); renderCalendars(); renderGrafana(); renderBirthdays(); renderBoards();
+    renderScreens(); renderCalendars(); renderGrafana(); renderBirthdays(); renderBoards(); renderSportsPicked();
   }
 
   // ---------- tabs
@@ -300,12 +376,109 @@
     if (!TABS.includes(tab)) tab = TABS[0];
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
     document.querySelectorAll(".card[data-tab]").forEach(c => c.classList.toggle("hidden", c.dataset.tab !== tab));
-    $("save-bar").classList.toggle("hidden", tab === "images");  // image changes save instantly
+    $("save-bar").classList.toggle("hidden", tab === "images" || tab === "status");  // nothing to save there
+    clearInterval(statusTimer);
+    if (tab === "status") { loadStatus(); statusTimer = setInterval(loadStatus, 60000); }
     if (tab === "screens") renderScreens();  // picks up new boards/images
+    if (tab === "sports") { renderSportsPicked(); renderSportsTeams(); }
     if (tab === "webboards") requestAnimationFrame(checkFit);
     try { history.replaceState(null, "", "#" + tab); } catch (_) {}
   }
   document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+  // ---------- status
+  let statusTimer = null;
+  const esc = attr;
+  const ago = s => s == null ? "" : s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago`
+    : s < 172800 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
+  const dur = s => { if (s == null) return "unknown"; s = Math.floor(s);
+    const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+    return d ? `${d} day${d > 1 ? "s" : ""}, ${h} h` : h ? `${h} h ${m} min` : `${m} min`; };
+  const when = t => t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+  const gb = b => b == null ? "?" : (b / 1073741824).toFixed(b < 10737418240 ? 1 : 0) + " GB";
+  const dot = (kind, text) => `<span class="dot ${kind}"></span>${text}`;
+  const meter = (used, total) => { const p = total ? Math.round(100 * used / total) : 0;
+    return `<div class="meter"><i class="${p >= 90 ? "err" : p >= 75 ? "warn" : ""}" style="width:${p}%"></i></div>`; };
+  const kv = rows => rows.filter(Boolean).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+
+  async function loadStatus(refresh) {
+    let d;
+    try {
+      const r = await api("/api/system" + (refresh ? "?refresh=1" : ""));
+      if (!r.ok) throw new Error(r.data.error || "failed");
+      d = r.data;
+    } catch (e) {
+      if (e.message !== "login") $("st-when").textContent = "Couldn't reach the kiosk. Retrying every minute.";
+      return;
+    }
+    const v = d.version, rel = v.latest || {}, k = d.kiosk, s = d.system;
+    // versions
+    $("st-cur").textContent = /^\d+\.\d+\.\d+$/.test(v.installed) ? "v" + v.installed : v.installed;
+    $("st-cur-s").textContent = v.dev_checkout ? "Development checkout" : v.state === "local" ? "Local build" : "";
+    $("st-new").textContent = rel.tag || "—";
+    $("st-new-s").innerHTML = rel.published
+      ? `Released ${esc(new Date(rel.published).toLocaleDateString([], { dateStyle: "medium" }))}` +
+        (rel.url ? ` · <a href="${esc(rel.url)}" target="_blank" rel="noopener">release notes</a>` : "")
+      : rel.repo ? `github.com/${esc(rel.repo)}` : "";
+    const autoNote = v.dev_checkout ? "This is a git checkout, so it isn't updated automatically: update it with git."
+      : v.auto ? "It will install automatically during the nightly check, outside business hours."
+      : "Automatic updates are turned off. Run <code>~/office-kiosk/update.sh</code> on the kiosk to install it.";
+    const badge = {
+      current: ["ok", "✓ Up to date", ""],
+      behind: ["warn", `⬆ Update available: v${esc(v.installed)} → ${esc(rel.tag)}`, autoNote],
+      ahead: ["muted", "Newer than the latest release", "This kiosk runs a version that hasn't been released yet."],
+      local: ["muted", "Can't compare versions", `This kiosk runs a local build. The nightly update will replace it with ${esc(rel.tag || "the latest release")}.`],
+      unknown: ["err", "Couldn't check for updates", esc(rel.error || "")],
+    }[v.state] || ["muted", "", ""];
+    $("st-badge").innerHTML = `<span class="badge ${badge[0]}">${badge[1]}</span>` + (badge[2] ? `<p class="hint">${badge[2]}</p>` : "") +
+      (rel.error && v.state !== "unknown" ? `<p class="hint">⚠ ${esc(rel.error)} Showing the last answer.</p>` : "");
+    const lu = v.last_update;
+    $("st-upd").innerHTML = kv([
+      ["Checked GitHub", rel.checked ? esc(ago(d.now - rel.checked)) : "not yet"],
+      ["Automatic updates", v.dev_checkout ? "Off (git checkout)" : v.auto ? (v.timer.active === false ? dot("warn", "On, but the nightly timer isn't running") : "On, nightly 2–3 am") : dot("warn", "Off")],
+      v.timer.next && ["Next nightly check", esc(when(v.timer.next))],
+      lu && ["Last update run", dot(lu.result === "ok" ? "ok" : lu.result === "waiting" ? "warn" : "err",
+        esc(`${lu.result}${lu.detail ? ": " + lu.detail : ""}${lu.version ? " (" + lu.version + ")" : ""}`)) +
+        (lu.when ? ` <span class="hint">· ${esc(new Date(lu.when).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</span>` : "")],
+    ]);
+    // dashboard
+    const calErr = k.calendar_errors || [];
+    $("st-kiosk").innerHTML = kv([
+      ["Business hours", k.business_hours ? dot("ok", "Open now") : dot("", "Closed now (screen may sleep)")],
+      k.inhibit_enabled && ["Screen kept awake", k.kept_awake ? dot("ok", "Yes") : k.business_hours ? dot("warn", "Not yet (checks every 30 s)") : dot("", "No, outside business hours")],
+      ["TV browser", k.browser ? dot("ok", "Running") : dot("err", "Not running")],
+      ["Screens", `${k.screens} in rotation`],
+      ["Calendars", !k.calendars ? dot("", "None set up")
+        : calErr.length ? dot("err", esc(calErr.join(" · ")))
+        : k.calendar_updated ? dot("ok", `${k.calendars} feed${k.calendars > 1 ? "s" : ""}, fetched ${esc(ago(d.now - k.calendar_updated))}`)
+        : dot("", `${k.calendars} feed${k.calendars > 1 ? "s" : ""}, not fetched yet`)],
+      ["Weather", !k.weather_enabled ? dot("", "Off")
+        : k.weather_error ? dot("err", esc(k.weather_error))
+        : k.weather_updated ? dot("ok", `Fetched ${esc(ago(d.now - k.weather_updated))}`) : dot("", "Not fetched yet")],
+      k.sports_teams != null && ["Sports", !k.sports_teams ? dot("", "No teams picked")
+        : k.sports_error ? dot("err", esc(k.sports_error))
+        : k.sports_updated ? dot("ok", `${k.sports_teams} team${k.sports_teams > 1 ? "s" : ""}, fetched ${esc(ago(d.now - k.sports_updated))}`)
+        : dot("", `${k.sports_teams} team${k.sports_teams > 1 ? "s" : ""}, not fetched yet`)],
+    ]);
+    // machine
+    const memUsed = s.mem_total - s.mem_available, diskUsed = s.disk_total - s.disk_free;
+    $("st-sys").innerHTML = kv([
+      ["Computer", esc(s.hostname)],
+      ["IP address", esc(s.ips.join(", ") || "unknown")],
+      ["Operating system", esc(s.os) + ` <span class="hint">· kernel ${esc(s.kernel)}</span>`],
+      ["Running for", `${esc(dur(s.uptime))} <span class="hint">· kiosk service ${esc(dur(s.service_uptime))}</span>`],
+      ["CPU load", `${s.load.map(x => x.toFixed(2)).join(" / ")} <span class="hint">· 1/5/15 min, ${s.cpus} cores</span>`],
+      s.mem_total && ["Memory", `${gb(memUsed)} of ${gb(s.mem_total)} used` + meter(memUsed, s.mem_total)],
+      ["Disk", `${gb(s.disk_free)} free of ${gb(s.disk_total)}` + meter(diskUsed, s.disk_total)],
+      ["Python", esc(s.python)],
+    ]);
+    $("st-when").textContent = "Updated " + new Date(d.now * 1000).toLocaleTimeString() + " · refreshes every minute";
+  }
+  $("st-check").onclick = async () => {
+    $("st-check").disabled = true; $("st-check").textContent = "Checking…";
+    await loadStatus(true);
+    $("st-check").disabled = false; $("st-check").textContent = "Check GitHub now";
+  };
 
   // ---------- image library (uploads take effect immediately)
   let library = [];
@@ -442,12 +615,75 @@
     });
   }
 
+  // ---------- sports teams (lists come from ESPN through the kiosk)
+  const LEAGUE_NAME = { nhl: "NHL", mlb: "MLB", nba: "NBA" };
+  const teamLists = {};  // league -> [{id, name, abbr, logo}] or {error}
+  const tkey = t => `${t.league}:${t.id}`;
+  const pickedTeams = () => (state.sports = state.sports || { teams: [] }).teams;
+  const teamLabel = k => { const t = pickedTeams().find(x => tkey(x) === k); return t ? `${t.name} (${LEAGUE_NAME[t.league]})` : k; };
+  async function loadTeams(league) {
+    if (teamLists[league] && !teamLists[league].error) return teamLists[league];
+    try {
+      const { ok, data } = await api("/api/sports/teams?league=" + league);
+      teamLists[league] = ok ? data.teams : { error: data.error || "Couldn't load the teams." };
+    } catch (e) {
+      if (e.message === "login") throw e;
+      teamLists[league] = { error: "Couldn't reach the kiosk." };
+    }
+    return teamLists[league];
+  }
+  function renderSportsPicked() {
+    const list = pickedTeams();
+    $("sp-picked").innerHTML = list.length ? list.map(t => `<span class="chip"><span class="lg">${LEAGUE_NAME[t.league]}</span>
+        ${attr(t.name)}<button type="button" class="icon danger" data-rm="${attr(tkey(t))}" title="Remove">✕</button></span>`).join("")
+      : `<span class="hint" style="margin:0">None yet. Pick a league below and tick its teams.</span>`;
+    $("sp-picked").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => unpickTeam(b.dataset.rm));
+  }
+  async function renderSportsTeams() {
+    const league = $("sp-league").value, box = $("sp-teams");
+    if (!teamLists[league] || teamLists[league].error) box.innerHTML = `<p class="hint">Loading ${LEAGUE_NAME[league]} teams…</p>`;
+    const teams = await loadTeams(league);
+    if (league !== $("sp-league").value) return;  // switched league while loading
+    if (teams.error) {
+      box.innerHTML = `<p class="hint">${attr(teams.error)} <button type="button" id="sp-retry">Try again</button></p>`;
+      $("sp-retry").onclick = renderSportsTeams;
+      return;
+    }
+    const q = $("sp-filter").value.trim().toLowerCase(), on = new Set(pickedTeams().map(tkey));
+    box.innerHTML = teams.filter(t => !q || `${t.name} ${t.abbr}`.toLowerCase().includes(q)).map(t =>
+      `<label class="${on.has(league + ":" + t.id) ? "on" : ""}"><input type="checkbox" data-team="${attr(t.id)}" ${on.has(league + ":" + t.id) ? "checked" : ""}>
+        ${t.logo ? `<img src="${attr(t.logo)}" alt="" loading="lazy">` : ""}<span>${attr(t.name)}</span></label>`).join("")
+      || `<p class="hint">No ${LEAGUE_NAME[league]} team matches "${attr(q)}".</p>`;
+    box.querySelectorAll("[data-team]").forEach(cb => cb.onchange = () => {
+      const t = teams.find(x => x.id === cb.dataset.team);
+      if (cb.checked) {
+        pickedTeams().push({ league, id: t.id, name: t.name, abbr: t.abbr });
+        cb.closest("label").classList.add("on"); markDirty(); renderSportsPicked();
+      } else if (!unpickTeam(`${league}:${t.id}`)) cb.checked = true;
+    });
+  }
+  function unpickTeam(k) {
+    const users = state.screens.filter(s => s.sports && (s.sports.teams || []).includes(k));
+    const emptied = users.filter(s => s.sports.teams.length === 1);
+    if (users.length && !confirm(`Stop following ${teamLabel(k)}?\nIt will be taken off ${users.length} screen(s)` +
+        (emptied.length ? `, and ${emptied.length} screen(s) showing only this team will be removed.` : "."))) return false;
+    for (const s of users) s.sports.teams = s.sports.teams.filter(x => x !== k);
+    state.screens = state.screens.filter(s => !emptied.includes(s));
+    state.sports.teams = pickedTeams().filter(t => tkey(t) !== k);
+    markDirty(); renderSportsPicked(); renderSportsTeams(); renderScreens();
+    return true;
+  }
+  $("sp-league").onchange = () => { $("sp-filter").value = ""; renderSportsTeams(); };
+  $("sp-filter").oninput = () => renderSportsTeams();
+
   function renderScreens() {
     const list = state.screens = state.screens || [];
     const box = $("screens"); box.innerHTML = "";
     const boards = state.webboards || [];
     list.forEach((s, i) => {
-      const type = s.board != null ? "board" : s.slideshow ? "images" : s.url != null ? "page" : "parts";
+      const type = s.board != null ? "board" : s.slideshow ? "images" : s.sports ? "sports" : s.url != null ? "page" : "parts";
+      const sp = s.sports || { teams: [], layout: "grid" }, allTeams = pickedTeams();
+      const order = [...sp.teams, ...allTeams.map(tkey).filter(k => !sp.teams.includes(k))];
       const ss = s.slideshow || { files: "all", per: 10 };
       const node = el(`<div class="item" data-i="${i}">
         <div class="item-head"><strong>Screen ${i + 1}</strong><span>${moveButtons(i, list.length)}</span></div>
@@ -458,6 +694,7 @@
             <option value="parts" ${type === "parts" ? "selected" : ""}>Dashboard</option>
             <option value="board" ${type === "board" ? "selected" : ""}>Webboard</option>
             <option value="images" ${type === "images" ? "selected" : ""}>Images</option>
+            <option value="sports" ${type === "sports" ? "selected" : ""}>Sports</option>
             <option value="page" ${type === "page" ? "selected" : ""}>Web page</option></select></div>
         </div>
         <div class="${type === "parts" ? "" : "hidden"}"><label>Show</label><div class="checks">${PARTS.map(([k, n]) =>
@@ -480,6 +717,18 @@
                   <span>${attr(im.name)}</span></label></figcaption></figure>`).join("")}</div>`
             : `<p class="hint" style="margin:6px 0 0">No images uploaded yet — use the Images tab at the top.</p>`}</div>
         </div>
+        <div class="${type === "sports" ? "" : "hidden"}">${allTeams.length ? `
+          <label>Layout</label><select data-sp="layout">
+            <option value="grid" ${sp.layout !== "cards" ? "selected" : ""}>Week grid: a row per team, a column per day</option>
+            <option value="cards" ${sp.layout === "cards" ? "selected" : ""}>Team cards: side by side, each listing its games</option></select>
+          <label>Teams on this screen, in order (${sp.layout === "cards" ? "left to right" : "top to bottom"}), up to 8</label>
+          <div class="sp-order">${order.map(k => {
+            const j = sp.teams.indexOf(k);
+            return `<div class="sp-o ${j < 0 ? "off" : ""}"><label><input type="checkbox" data-spk="${attr(k)}" ${j < 0 ? "" : "checked"}> ${attr(teamLabel(k))}</label>
+              ${j < 0 ? "" : `<span><button type="button" class="icon" data-spmv="-1" data-k="${attr(k)}" ${j === 0 ? "disabled" : ""} title="Move up">↑</button>
+              <button type="button" class="icon" data-spmv="1" data-k="${attr(k)}" ${j === sp.teams.length - 1 ? "disabled" : ""} title="Move down">↓</button></span>`}</div>`;
+          }).join("")}</div>`
+          : `<p class="hint" style="margin:4px 0 0">No teams yet — pick some on the Sports tab.</p>`}</div>
         <div class="${type === "page" ? "" : "hidden"}"><div class="row">
           <div class="grow"><label>Web page link</label><input type="url" data-f="url" value="${attr(s.url)}" placeholder="https://…"></div>
           <div class="grow"><label>Heading (optional)</label><input type="text" data-f="title" value="${attr(s.title)}"></div></div></div>
@@ -487,10 +736,11 @@
       node.querySelectorAll("[data-f]").forEach(inp => inp.oninput = inp.onchange = () => {
         const f = inp.dataset.f;
         if (f === "type") {
-          delete s.show; delete s.url; delete s.title; delete s.board; delete s.slideshow;
+          delete s.show; delete s.url; delete s.title; delete s.board; delete s.slideshow; delete s.sports;
           if (inp.value === "page") s.url = "";
           else if (inp.value === "board") s.board = boards[0]?.id ?? "";
           else if (inp.value === "images") s.slideshow = { files: "all", per: 10 };
+          else if (inp.value === "sports") { s.sports = { teams: pickedTeams().slice(0, 8).map(tkey), layout: "grid" }; s.name = s.name || "Sports"; }
           else s.show = ["calendar"];
           markDirty(); return renderScreens();
         }
@@ -508,6 +758,17 @@
       node.querySelectorAll("[data-pick]").forEach(cb => cb.onchange = () => {
         s.slideshow.files = [...node.querySelectorAll("[data-pick]:checked")].map(c => c.dataset.pick);
         markDirty();
+      });
+      node.querySelectorAll("[data-sp]").forEach(inp => inp.onchange = () => { s.sports.layout = inp.value; markDirty(); renderScreens(); });
+      node.querySelectorAll("[data-spk]").forEach(cb => cb.onchange = () => {
+        const k = cb.dataset.spk;
+        if (cb.checked && s.sports.teams.length >= 8) { cb.checked = false; return alert("A screen can show up to 8 teams."); }
+        s.sports.teams = cb.checked ? [...s.sports.teams, k] : s.sports.teams.filter(x => x !== k);
+        markDirty(); renderScreens();
+      });
+      node.querySelectorAll("[data-spmv]").forEach(b => b.onclick = () => {
+        const t = s.sports.teams, j = t.indexOf(b.dataset.k), n = j + +b.dataset.spmv;
+        [t[j], t[n]] = [t[n], t[j]]; markDirty(); renderScreens();
       });
       node.querySelectorAll("[data-part]").forEach(cb => cb.onchange = () => {
         // keep the order consistent: calendar, grafana, weather
@@ -648,7 +909,7 @@
     e.preventDefault();
     const { ok, data } = await api("/api/login", { method: "POST", body: JSON.stringify({ password: $("pw").value }) });
     $("pw").value = "";
-    if (ok) showApp(); else showLogin(data.error || "Could not log in.");
+    if (ok) showApp("status"); else showLogin(data.error || "Could not log in.");
   };
   $("logout").onclick = async () => { await api("/api/logout", { method: "POST" }); showLogin(); };
   window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });

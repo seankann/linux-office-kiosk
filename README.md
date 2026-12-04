@@ -1,7 +1,7 @@
 # Office kiosk dashboard
 
 A TV dashboard that rotates through screens: calendar (side list or full-week grid), Grafana
-dashboards, weather, upcoming birthdays, notice boards or any web page. It starts at login,
+dashboards, weather, upcoming birthdays, NHL/MLB/NBA team schedules, notice boards or any web page. It starts at login,
 refreshes itself, and keeps the screen awake only during business hours. A password-protected
 HTTPS settings page on the office network lets you change everything without touching files, and
 the kiosk updates itself from GitHub releases overnight.
@@ -19,6 +19,7 @@ the kiosk updates itself from GitHub releases overnight.
 - [Files](#files)
 - [Calendar](#calendar)
 - [Grafana](#grafana)
+- [Sports](#sports)
 - [Troubleshooting](#troubleshooting)
 
 ## On the TV
@@ -56,6 +57,10 @@ A notice written on the settings page, shown full screen under its board name.
 
 ![Webboard announcement](docs/screenshots/05-announcement.png)
 
+### Sports: your teams' next 7 days
+NHL, MLB and NBA teams you follow, as a week grid (a row per team) or side-by-side team
+cards, with start times and TV channels, results, and live scores during games. See [Sports](#sports).
+
 Image slideshows (from the **Images** tab) and any web page can also be screens.
 
 ## Settings page
@@ -65,6 +70,10 @@ self-signed certificate on first start, so the browser warns once; check and acc
 locked out for 3 minutes. If the kiosk's IP address changes, delete `admin_tls_*.pem` and restart
 the service (`systemctl --user restart office-kiosk`) to get a certificate for the new address.
 
+It opens on a **Status** tab: the installed version next to the newest GitHub release, the last
+update run, whether the TV browser, calendars, weather and sports feeds are working, and the
+machine's uptime, memory and disk.
+
 Changes appear on the TV within 30 seconds. Change the password with
 `~/office-kiosk/set-password.sh`.
 
@@ -72,7 +81,7 @@ Changes appear on the TV within 30 seconds. Change the password with
 The rotation. The kiosk shows these in order, then starts over. For each screen set a name, how
 long to show it (seconds) and a type. A **Dashboard** screen shows any of the Calendar, Grafana,
 Weather and Birthdays panels (tick the ones you want); a **Webboard** screen shows one of your
-boards. Use ↑ ↓ to reorder, ✕ to remove, and **+ Add screen** to add one.
+boards; a **Sports** screen shows teams picked on the Sports tab. Use ↑ ↓ to reorder, ✕ to remove, and **+ Add screen** to add one.
 
 ![Screens tab](docs/screenshots/admin-01-screens.png)
 
@@ -105,6 +114,10 @@ Names with a month and day, and how many days ahead to show them ("Show the next
 screen showing **Birthdays** on the **Screens** tab to put them in the rotation.
 
 ![Birthdays tab](docs/screenshots/admin-05-birthdays.png)
+
+### Sports
+Pick a league (NHL, MLB or NBA) and tick the teams to follow; there's a search box. Then add a
+**Sports** screen on the **Screens** tab. See [Sports](#sports).
 
 ### Settings
 - **General:** the title shown at the top of every screen.
@@ -212,6 +225,19 @@ embedded, so the kiosk loads it through a local proxy (`grafana_proxy` in config
 the blocking headers. If Grafana support enables `allow_embedding` on the stack, delete
 `grafana_proxy` to load Grafana directly. Externally shared dashboards don't support template
 variables; remove them from the queries or panels show "No data".
+
+## Sports
+On the **Sports** tab, pick a league (NHL, MLB or NBA) and tick the teams to follow. Then on the
+**Screens** tab add a screen of type **Sports**, tick which of those teams it shows (up to 8), put
+them in order with the arrows, and choose a layout:
+- **Week grid:** a row per team and a column per day, for the next 7 days.
+- **Team cards:** the teams side by side, each listing its games.
+
+Each team shows its last result; games show the opponent, home (vs) or away (@), start time and
+TV channels, then the final score (W/L) afterwards. While a team is playing the score updates
+every couple of minutes. Schedules come from ESPN's public data feeds (no account or key); these
+aren't an official API, so if ESPN changes them the screen shows the last schedule it fetched and
+the Status tab shows the error.
 
 ## Troubleshooting
 - Server logs: `journalctl --user -u office-kiosk -f`

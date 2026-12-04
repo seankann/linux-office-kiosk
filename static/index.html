@@ -144,6 +144,47 @@
   .board font[size="4"] { font-size: 1.25em; } .board font[size="5"] { font-size: 1.6em; }
   .board font[size="6"] { font-size: 2.1em; } .board font[size="7"] { font-size: 2.8em; }
 
+  /* sports: the next 7 days for picked teams (font size is set per screen from team count) */
+  .sp { flex: 1; min-height: 0; container-type: inline-size; padding: 0 1.2vw 1vw; display: flex; flex-direction: column; }
+  .sp-grid { flex: 1; min-height: 0; display: grid; gap: .45em; }
+  .sp-day { text-align: center; color: var(--muted); font-weight: 600; padding-bottom: .2em; line-height: 1.2; }
+  .sp-day b { display: block; color: var(--text); font-size: 1.15em; }
+  .sp-day.today, .sp-day.today b { color: var(--now); }
+  .sp-team { display: flex; align-items: center; gap: .6em; min-width: 0; padding: .3em .6em;
+    border-left: .35em solid var(--tc, var(--accent)); background: #0f1520; border-radius: 0 10px 10px 0; }
+  .sp-team img { height: 3.2em; width: 3.2em; object-fit: contain; flex: none; }
+  .sp-team .n { font-weight: 700; font-size: 1.15em; line-height: 1.15; }
+  .sp-team .l { color: var(--muted); font-size: .9em; margin-top: .15em; }
+  .sp-cell { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .3em; }
+  .sp-g { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: #0f1520; border: 1px solid var(--panel-edge); border-radius: 10px; padding: .25em .2em; line-height: 1.2; overflow: hidden; }
+  .sp-g img { height: 2.2em; width: 2.2em; object-fit: contain; }
+  .sp-g .o { font-weight: 600; }
+  .sp-g .t { font-variant-numeric: tabular-nums; }
+  .sp-g .tv { color: var(--muted); font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .sp-g.win { border-color: color-mix(in srgb, var(--now) 55%, transparent); } .sp-g.win .t { color: var(--now); font-weight: 700; }
+  .sp-g.loss .t { color: #ef8a8a; font-weight: 700; }
+  .sp-g.live { border-color: #ef4b4b; background: color-mix(in srgb, #ef4b4b 12%, #0f1520); }
+  .sp-g.live .t { font-weight: 700; }
+  .sp-g.live .t::before { content: "● "; color: #ef4b4b; }
+  .sp-g.off { opacity: .55; }
+  .sp-none { flex: 1; border-radius: 10px; border: 1px dashed var(--panel-edge); }
+  /* cards layout: one column per team */
+  .sp-card { display: flex; flex-direction: column; gap: .4em; min-height: 0; overflow: hidden; }
+  .sp-card .sp-team { flex: none; }
+  .sp-row { display: grid; grid-template-columns: 5.5em 2.2em 1fr auto; align-items: center; gap: .6em; padding: .35em .6em;
+    background: #0f1520; border: 1px solid var(--panel-edge); border-radius: 10px; line-height: 1.2; }
+  .sp-row img { height: 2.2em; width: 2.2em; object-fit: contain; }
+  .sp-row .d { color: var(--muted); font-weight: 600; } .sp-row .d.today { color: var(--now); }
+  .sp-row .o { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sp-row .tv { color: var(--muted); font-size: .8em; font-weight: 400; }
+  .sp-row .t { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sp-row.win .t { color: var(--now); font-weight: 700; } .sp-row.loss .t { color: #ef8a8a; font-weight: 700; }
+  .sp-row.live { border-color: #ef4b4b; } .sp-row.live .t { font-weight: 700; } .sp-row.live .t::before { content: "● "; color: #ef4b4b; }
+  .sp-row.off { opacity: .55; }
+  .sp-card .empty { font-size: 1em; padding: .8em .2em; }
+  .sp-err { color: var(--muted); font-size: .85em; padding-top: .4em; }
+
   /* image slideshow: whole picture, letterboxed on black, cross-fading */
   .slides-card { background: #000; border-color: #000; }
   .slides { position: relative; flex: 1; min-height: 0; }
@@ -492,6 +533,91 @@
     }, Math.max(3, s.slideshow.per || 10) * 1000);
   }
 
+  // ---------- sports (ESPN via /api/sports): the next 7 days for each screen's teams
+  let sportsData = null;
+  async function loadSports() {
+    try {
+      const d = await (await fetch("/api/sports", { cache: "no-store" })).json();
+      if (d && d.teams) { sportsData = d; renderAllSports(); }
+    } catch (_) { /* keep the last schedule on screen */ }
+  }
+  const spDay = (iso) => {  // YYYY-MM-DD in the kiosk's timezone
+    const p = Object.fromEntries(fmt({ year: "numeric", month: "2-digit", day: "2-digit" })
+      .formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  };
+  const spLogo = (o, cls = "") => (o.logo_dark || o.logo)
+    ? `<img class="${cls}" src="${esc(o.logo_dark || o.logo)}" alt="" onerror="this.style.visibility='hidden'">` : "";
+  function spResult(g) {  // [css class, main text]
+    if (g.off) return ["off", g.detail || "Postponed"];
+    const score = g.us !== "" && g.them !== "" ? `${g.us}–${g.them}` : "";
+    if (g.state === "in") return ["live", [score, g.detail].filter(Boolean).join(" · ")];
+    if (g.state === "post") {
+      const extra = /\/(\w+)/.exec(g.detail || "");  // "Final/OT" -> OT
+      const wl = g.win === true ? "W" : g.win === false ? "L" : "";
+      return [g.win === true ? "win" : g.win === false ? "loss" : "", [wl, score, extra && extra[1]].filter(Boolean).join(" ")];
+    }
+    return ["", fmt({ hour: "numeric", minute: "2-digit" }).format(new Date(g.start))];
+  }
+  const spVs = g => `${g.home ? "vs" : "@"} ${esc(g.opp.abbr || g.opp.name)}`;
+  function spLast(t) {
+    const g = t.last;
+    if (!g) return t.games.length ? "" : `<div class="l">No games in the next 7 days</div>`;
+    const [, txt] = spResult(g);
+    return `<div class="l">Last: ${esc(txt)} ${spVs(g)}</div>`;
+  }
+  function spTeamHead(t) {
+    return `<div class="sp-team" style="--tc:${/^#[0-9a-fA-F]{6}$/.test(t.color) ? t.color : "var(--accent)"}">${spLogo(t)}
+      <div style="min-width:0"><div class="n">${esc(t.name || t.abbr)}</div>${spLast(t)}</div></div>`;
+  }
+  function renderSports(i) {
+    const s = screens[i], box = document.querySelector(`[data-comp="sports${i}"] .sp`);
+    if (!box) return;
+    if (!sportsData) { box.innerHTML = `<div class="empty">Loading schedules…</div>`; return; }
+    const keys = (s.sports.teams || []).filter(k => sportsData.teams[k]);
+    const teams = keys.map(k => sportsData.teams[k]);
+    if (!teams.length) { box.innerHTML = `<div class="empty">Schedules unavailable — retrying</div>`; return; }
+    const days = sportsData.days, today = days[0];
+    const dayHead = (d) => {
+      const dt = new Date(d + "T12:00:00Z"), utc = o => new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ...o }).format(dt);
+      return d === today ? `Today<b>${utc({ month: "short", day: "numeric" })}</b>` : `${utc({ weekday: "short" })}<b>${utc({ month: "short", day: "numeric" })}</b>`;
+    };
+    const err = sportsData.errors && sportsData.errors.length ? `<div class="sp-err">Some schedules couldn't be updated; showing the last ones fetched.</div>` : "";
+    if ((s.sports.layout || "grid") === "cards") {
+      const cols = Math.min(teams.length, 4), rows = Math.ceil(teams.length / cols);
+      const size = Math.min(2.6 / cols + .35, 1.9);  // cqw
+      box.innerHTML = `<div class="sp-grid" style="font-size:min(${size.toFixed(2)}cqw, ${(2.3 / rows).toFixed(2)}vh + .3vh);
+          grid-template-columns:repeat(${cols}, minmax(0,1fr)); grid-template-rows:repeat(${rows}, minmax(0,1fr))">${teams.map(t => {
+        const list = t.games.map(g => {
+          const [cls, txt] = spResult(g), dk = spDay(g.start);
+          const d = new Date(dk + "T12:00:00Z"), utc = o => new Intl.DateTimeFormat(undefined, { timeZone: "UTC", ...o }).format(d);
+          return `<div class="sp-row ${cls}"><span class="d ${dk === today ? "today" : ""}">${dk === today ? "Today" : utc({ weekday: "short", day: "numeric" })}</span>
+            ${spLogo(g.opp)}<span class="o">${spVs(g)}${g.state === "pre" && !g.off && g.tv.length ? `<br><span class="tv">${esc(g.tv.join(", "))}</span>` : ""}</span>
+            <span class="t">${esc(txt)}</span></div>`;
+        }).join("");
+        return `<div class="sp-card">${spTeamHead(t)}${list || `<div class="empty">No games in the next 7 days</div>`}</div>`;
+      }).join("")}</div>${err}`;
+    } else {
+      const fs = Math.min(1.25, 1.25 * 4 / Math.max(4, teams.length + 1) + .35);  // cqw
+      const vh = (78 / (teams.length + 1) / 6.2).toFixed(2);
+      let html = `<div></div>` + days.map(d => `<div class="sp-day ${d === today ? "today" : ""}">${dayHead(d)}</div>`).join("");
+      for (const t of teams) {
+        html += spTeamHead(t);
+        for (const d of days) {
+          const games = t.games.filter(g => spDay(g.start) === d);
+          html += `<div class="sp-cell">${games.map(g => {
+            const [cls, txt] = spResult(g);
+            return `<div class="sp-g ${cls}">${spLogo(g.opp)}<span class="o">${spVs(g)}</span><span class="t">${esc(txt)}</span>
+              ${g.state === "pre" && !g.off && g.tv.length ? `<span class="tv">${esc(g.tv.join(", "))}</span>` : ""}</div>`;
+          }).join("") || `<div class="sp-none"></div>`}</div>`;
+        }
+      }
+      box.innerHTML = `<div class="sp-grid" style="font-size:min(${fs.toFixed(2)}cqw, ${vh}vh);
+        grid-template-columns:minmax(0,1.5fr) repeat(7, minmax(0,1fr)); grid-template-rows:auto repeat(${teams.length}, minmax(0,1fr))">${html}</div>${err}`;
+    }
+  }
+  function renderAllSports() { screens.forEach((s, i) => { if (s.sports) renderSports(i); }); }
+
   // ---------- screen rotation
   let screens = [], current = 0, rotateTimer = null;
   function buildScreens() {
@@ -506,6 +632,13 @@
         sec.className = "card"; sec.dataset.comp = "board" + i; sec.hidden = true;
         sec.innerHTML = `${b.name ? `<h2>${esc(b.name)}</h2>` : ""}<div class="board-wrap"><div class="board">${b.html}</div></div>`;
         sec.querySelectorAll(".board img").forEach(img => img.addEventListener("load", () => fitBoard(sec)));
+        $("main").appendChild(sec);
+        return;
+      }
+      if (s.sports) {
+        const sec = document.createElement("section");
+        sec.className = "card"; sec.dataset.comp = "sports" + i; sec.hidden = true;
+        sec.innerHTML = `<h2>${esc(s.name || "Sports")} <span style="color:var(--muted);font-weight:400">· next 7 days</span></h2><div class="sp"></div>`;
         $("main").appendChild(sec);
         return;
       }
@@ -530,6 +663,7 @@
     const s = screens[current];
     stopSlides();
     const show = s.board != null ? ["board" + current] : s.slideshow ? ["slides" + current] : s.url ? ["page" + current]
+      : s.sports ? ["sports" + current]
       : (s.show && s.show.length ? s.show : ["calendar", "grafana"]);
     for (const el of $("main").children) {
       const pos = show.indexOf(el.dataset.comp);
@@ -543,6 +677,7 @@
     if (show.includes("birthdays")) requestAnimationFrame(renderBirthdays);
     if (s.board != null) requestAnimationFrame(() => fitBoard(document.querySelector(`[data-comp="board${current}"]`)));
     if (s.slideshow) startSlides(current);
+    if (s.sports) renderSports(current);  // the day may have rolled over
     const solo = show.length === 1 && show[0] === "calendar";
     $("cal").classList.toggle("solo", solo);
     $("cal").querySelector("h2").textContent = solo ? "This week" : "Upcoming";
@@ -568,7 +703,7 @@
       document.body.classList.toggle("closed", !s.business_hours);
       if (s.business_hours) {
         requestWake();
-        if (wasClosed) { loadCalendar(); reloadPanels(); if (cfg.weather_enabled) loadWeather(); showScreen(0); }
+        if (wasClosed) { loadCalendar(); reloadPanels(); if (cfg.weather_enabled) loadWeather(); loadSports(); showScreen(0); }
       } else if (wakeLock) { wakeLock.release(); wakeLock = null; }
     } catch (_) { setStatus("Server unreachable — retrying", true); }
   }
@@ -593,6 +728,7 @@
     loadCalendar(); setInterval(loadCalendar, cfg.calendar_refresh_minutes * 60000);
     if (cfg.weather_enabled) { loadWeather(); setInterval(loadWeather, 10 * 60000); }
     setInterval(renderBirthdays, 10 * 60000);  // rolls over at midnight
+    if (screens.some(s => s.sports)) { loadSports(); setInterval(loadSports, 2 * 60000); }  // live scores
     setInterval(reloadPanels, cfg.grafana_reload_minutes * 60000);
     // after a reboot the network/proxy may not be ready on first load: reload embedded pages once more
     setTimeout(reloadPanels, 10000);
