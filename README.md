@@ -1,7 +1,7 @@
 # Office kiosk dashboard
 
 A TV dashboard that rotates through screens: calendar (side list or full-week grid), Grafana
-dashboards, weather, upcoming birthdays, NHL/MLB/NBA team schedules, notice boards or any web page. It starts at login,
+dashboards, weather, upcoming birthdays, NHL/NFL/NBA/MLB and soccer team schedules, notice boards or any web page. It starts at login,
 refreshes itself, and keeps the screen awake only during business hours. A password-protected
 HTTPS settings page on the office network lets you change everything without touching files, and
 the kiosk updates itself from GitHub releases overnight.
@@ -58,7 +58,7 @@ A notice written on the settings page, shown full screen under its board name.
 ![Webboard announcement](docs/screenshots/05-announcement.png)
 
 ### Sports: your teams' next 7 days
-NHL, MLB and NBA teams you follow, as a week grid (a row per team) or side-by-side team
+NHL, NFL, NBA, MLB and soccer teams you follow, as a week grid (a row per team) or side-by-side team
 cards, with start times and TV channels, results, and live scores during games. See [Sports](#sports).
 
 Image slideshows (from the **Images** tab) and any web page can also be screens.
@@ -116,7 +116,7 @@ screen showing **Birthdays** on the **Screens** tab to put them in the rotation.
 ![Birthdays tab](docs/screenshots/admin-05-birthdays.png)
 
 ### Sports
-Pick a league (NHL, MLB or NBA) and tick the teams to follow; there's a search box. Then add a
+Pick a league (NHL, NFL, NBA, MLB or a soccer league) and tick the teams to follow; there's a search box. Then add a
 **Sports** screen on the **Screens** tab. See [Sports](#sports).
 
 ### Settings
@@ -227,14 +227,17 @@ the blocking headers. If Grafana support enables `allow_embedding` on the stack,
 variables; remove them from the queries or panels show "No data".
 
 ## Sports
-On the **Sports** tab, pick a league (NHL, MLB or NBA) and tick the teams to follow. Then on the
+On the **Sports** tab, pick a league and tick the teams to follow. Leagues: NHL, NFL, NBA and MLB,
+plus soccer: MLS (e.g. Toronto FC), Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions
+League and Liga MX. A club that plays in two competitions (say, the Premier League and the Champions
+League) is picked once per league to see both sets of matches. Then on the
 **Screens** tab add a screen of type **Sports**, tick which of those teams it shows (up to 8), put
 them in order with the arrows, and choose a layout:
 - **Week grid:** a row per team and a column per day, for the next 7 days.
 - **Team cards:** the teams side by side, each listing its games.
 
 Each team shows its last result; games show the opponent, home (vs) or away (@), start time and
-TV channels, then the final score (W/L) afterwards. While a team is playing the score updates
+TV channels, then the final score afterwards (W/L, D for a soccer draw, T for a tie). While a team is playing the score updates
 every couple of minutes. Schedules come from ESPN's public data feeds (no account or key); these
 aren't an official API, so if ESPN changes them the screen shows the last schedule it fetched and
 the Status tab shows the error.

@@ -4,7 +4,7 @@
 - Serves the dashboard page from ./static
 - /api/config    -> display settings (no secrets beyond what's in config.json)
 - /api/calendar  -> upcoming events merged from the ICS feeds in config.json
-- /api/sports    -> next 7 days of games for teams on Sports screens (ESPN)
+- /api/sports    -> next 7 days of games for teams on Sports screens (ESPN: NHL, MLB, NBA, NFL, soccer)
 - /api/status    -> whether we're inside business hours
 - settings page (/api/system) -> machine health and installed vs newest GitHub release
 - Keeps the GNOME session awake during business hours (idle inhibitor) and
@@ -202,7 +202,10 @@ def get_weather(cfg):
 # ESPN's public site API: free, no key. Teams picked on the settings page are kept in
 # config "sports": {"teams": [{"league": "nhl", "id": "21", "name": ..., "abbr": ...}]}; a screen
 # {"sports": {"teams": ["nhl:21", ...], "layout": "grid" | "cards"}} shows their next 7 days.
-SPORTS = {"nhl": "hockey/nhl", "mlb": "baseball/mlb", "nba": "basketball/nba"}
+SPORTS = {"nhl": "hockey/nhl", "mlb": "baseball/mlb", "nba": "basketball/nba", "nfl": "football/nfl",
+          "mls": "soccer/usa.1", "epl": "soccer/eng.1", "laliga": "soccer/esp.1", "seriea": "soccer/ita.1",
+          "bundesliga": "soccer/ger.1", "ligue1": "soccer/fra.1", "ucl": "soccer/uefa.champions", "ligamx": "soccer/mex.1"}
+SOCCER = {k for k, v in SPORTS.items() if v.startswith("soccer/")}  # draws; fixtures listed separately
 SPORTS_TEAM_ID_RE = re.compile(r"^\d{1,6}$")
 ESPN_API = "https://site.api.espn.com/apis/site/v2/sports"
 ESPN_LOGO_RE = re.compile(r"^https://a\.espncdn\.com/[A-Za-z0-9/._-]{1,200}\.png$")
@@ -272,7 +275,7 @@ def _score(c):
     return str(s.get("displayValue", "")) if isinstance(s, dict) else ("" if s is None else str(s))
 
 
-def _sports_game(event, team_id):
+def _sports_game(event, team_id, tie="T"):
     """One game from the point of view of team_id (None if that team isn't in it)."""
     comp = (event.get("competitions") or [{}])[0]
     teams = comp.get("competitors") or []
@@ -288,12 +291,21 @@ def _sports_game(event, team_id):
         for n in ([b.get("media", {}).get("shortName")] if b.get("media") else b.get("names") or []):
             if n and n not in tv:
                 tv.append(str(n))
+    off = st.get("name") in ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_SUSPENDED", "STATUS_ABANDONED")
+    result = ""
+    if st.get("state") == "post" and not off:
+        if us.get("winner") is True:
+            result = "W"
+        elif them.get("winner") is True:
+            result = "L"
+        elif _score(us) != "" and _score(us) == _score(them):
+            result = tie  # T, or D for a soccer draw
     return {
         "id": str(event.get("id")),
         "start": dt.datetime.fromisoformat(event["date"].replace("Z", "+00:00")).isoformat(),
         "state": st.get("state", "pre"),          # pre / in / post
         "detail": str(st.get("shortDetail", "")),  # "Final/OT", "2nd 10:32", "Postponed"
-        "off": st.get("name") in ("STATUS_POSTPONED", "STATUS_CANCELED", "STATUS_SUSPENDED"),
+        "off": off, "result": result,
         "home": us.get("homeAway") == "home",
         "opp": {"abbr": str(opp.get("abbreviation", "")), "name": str(opp.get("shortDisplayName") or opp.get("displayName", "")),
                 "logo": light, "logo_dark": dark},
@@ -317,9 +329,9 @@ def _sports_live(league, games):
             continue
         ev = next((e for e in board.get("events") or [] if str(e.get("id")) == g["id"]), None)
         team_id = g.get("_team")
-        live = _sports_game(ev, team_id) if ev else None
+        live = _sports_game(ev, team_id, "D" if league in SOCCER else "T") if ev else None
         if live:
-            g.update({k: live[k] for k in ("state", "detail", "off", "us", "them", "win")})
+            g.update({k: live[k] for k in ("state", "detail", "off", "result", "us", "them", "win")})
 
 
 def get_sports(cfg):
@@ -341,25 +353,29 @@ def get_sports(cfg):
             meta = next((m for m in sports_teams(league) if m["id"] == tid), None)
             if meta:
                 info.update({k: meta[k] for k in ("name", "abbr", "color", "logo", "logo_dark")})
-            sched = _espn(f"{SPORTS[league]}/teams/{tid}/schedule", SPORTS_SCHEDULE_TTL)
+            events = _espn(f"{SPORTS[league]}/teams/{tid}/schedule", SPORTS_SCHEDULE_TTL).get("events") or []
+            if league in SOCCER:  # soccer lists results and upcoming fixtures separately
+                events += _espn(f"{SPORTS[league]}/teams/{tid}/schedule?fixture=true", SPORTS_SCHEDULE_TTL).get("events") or []
         except Exception as exc:
             errors.append(f"{info['name'] or key}: {exc}")
             teams[key] = info
             continue
-        games = []
-        for ev in sched.get("events") or []:
+        games, seen = [], set()
+        for ev in events:
             try:
-                g = _sports_game(ev, tid)
+                g = _sports_game(ev, tid, "D" if league in SOCCER else "T")
             except (KeyError, ValueError):
                 continue
-            if not g:
+            if not g or g["id"] in seen:
                 continue
+            seen.add(g["id"])
             when = dt.datetime.fromisoformat(g["start"])
             if start <= when < end or g["state"] == "in":
                 g["_team"] = tid
                 games.append(g)
-            elif when < start and g["state"] == "post" and not g["off"]:
-                info["last"] = g  # events are in date order: ends as the most recent result
+            elif when < start and g["state"] == "post" and not g["off"] and (
+                    not info["last"] or g["start"] > info["last"]["start"]):
+                info["last"] = g  # most recent result (soccer lists them newest first)
         _sports_live(league, games)
         for g in games:
             g.pop("_team", None)

@@ -554,8 +554,8 @@
     if (g.state === "in") return ["live", [score, g.detail].filter(Boolean).join(" · ")];
     if (g.state === "post") {
       const extra = /\/(\w+)/.exec(g.detail || "");  // "Final/OT" -> OT
-      const wl = g.win === true ? "W" : g.win === false ? "L" : "";
-      return [g.win === true ? "win" : g.win === false ? "loss" : "", [wl, score, extra && extra[1]].filter(Boolean).join(" ")];
+      const wl = g.result || (g.win === true ? "W" : g.win === false ? "L" : "");  // W, L, D (soccer draw) or T
+      return [wl === "W" ? "win" : wl === "L" ? "loss" : "", [wl, score, extra && extra[1]].filter(Boolean).join(" ")];
     }
     return ["", fmt({ hour: "numeric", minute: "2-digit" }).format(new Date(g.start))];
   }

@@ -285,8 +285,13 @@
       <label>Your teams</label>
       <div class="chips" id="sp-picked"></div>
       <div class="row" style="margin-top:10px">
-        <div class="small"><label for="sp-league">League</label><select id="sp-league">
-          <option value="nhl">NHL</option><option value="mlb">MLB</option><option value="nba">NBA</option></select></div>
+        <div class="small" style="flex-basis:200px"><label for="sp-league">League</label><select id="sp-league">
+          <optgroup label="North America"><option value="nhl">NHL</option><option value="nfl">NFL</option>
+            <option value="nba">NBA</option><option value="mlb">MLB</option></optgroup>
+          <optgroup label="Soccer"><option value="mls">MLS</option><option value="epl">Premier League</option>
+            <option value="laliga">La Liga</option><option value="seriea">Serie A</option><option value="bundesliga">Bundesliga</option>
+            <option value="ligue1">Ligue 1</option><option value="ucl">Champions League</option><option value="ligamx">Liga MX</option></optgroup>
+        </select></div>
         <div class="grow"><label for="sp-filter">Find a team</label><input type="text" id="sp-filter" placeholder="Type part of a name…"></div>
       </div>
       <div class="sp-teams" id="sp-teams"></div>
@@ -616,7 +621,8 @@
   }
 
   // ---------- sports teams (lists come from ESPN through the kiosk)
-  const LEAGUE_NAME = { nhl: "NHL", mlb: "MLB", nba: "NBA" };
+  const LEAGUE_NAME = { nhl: "NHL", mlb: "MLB", nba: "NBA", nfl: "NFL", mls: "MLS", epl: "Premier League", laliga: "La Liga",
+    seriea: "Serie A", bundesliga: "Bundesliga", ligue1: "Ligue 1", ucl: "Champions League", ligamx: "Liga MX" };
   const teamLists = {};  // league -> [{id, name, abbr, logo}] or {error}
   const tkey = t => `${t.league}:${t.id}`;
   const pickedTeams = () => (state.sports = state.sports || { teams: [] }).teams;
