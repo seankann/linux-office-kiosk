@@ -64,6 +64,12 @@ def in_business_hours(cfg, now=None):
     return start <= now.time() < end
 
 
+def keep_screen_on(cfg, now=None):
+    """Hold the display awake: always during business hours, and after hours too unless the
+    settings let it sleep (some TVs go into standby when the signal stops and stay there)."""
+    return in_business_hours(cfg, now) or not cfg["business_hours"].get("sleep_after_hours", True)
+
+
 # ---------------------------------------------------------------- calendar
 _cal_cache = {"at": 0.0, "data": None}
 _cal_lock = threading.Lock()
@@ -386,7 +392,8 @@ def get_sports(cfg):
 
 # ---------------------------------------------------------------- keep-awake
 class AwakeKeeper(threading.Thread):
-    """Holds a GNOME idle/suspend inhibitor during business hours."""
+    """Holds a GNOME idle/suspend inhibitor during business hours (or always, if the
+    settings say the screen should stay on after hours)."""
 
     daemon = True
 
@@ -407,7 +414,7 @@ class AwakeKeeper(threading.Thread):
                         "--object-path", "/org/gnome/ScreenSaver",
                         "--method", "org.gnome.ScreenSaver.SetActive", "false"],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        log("business hours: inhibiting idle/sleep")
+        log("keeping the screen awake (inhibiting idle/sleep)")
 
     def _stop(self):
         if self.proc:
@@ -419,7 +426,7 @@ class AwakeKeeper(threading.Thread):
     def run(self):
         while True:
             try:
-                want = in_business_hours(load_config())
+                want = keep_screen_on(load_config())
                 alive = self.proc is not None and self.proc.poll() is None
                 if want and not alive:
                     self._start()
@@ -760,6 +767,8 @@ def validate_settings(s):
             dt.time.fromisoformat(bh.get(k, ""))
         except (TypeError, ValueError):
             errs.append(f"Business hours {k} time must look like 07:30.")
+    if not isinstance(bh.get("sleep_after_hours", True), bool):
+        errs.append("Business hours: the screen-off setting must be true or false.")
     for i, c in enumerate(s.get("calendars") or [], 1):
         if not _is_url(c.get("ics_url")):
             errs.append(f"Calendar {i}: the ICS link must start with http:// or https://.")
@@ -1370,6 +1379,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if path == "/api/status":
                 return self._json({"business_hours": in_business_hours(cfg),
+                                   "keep_awake": keep_screen_on(cfg),
                                    "config_mtime": os.path.getmtime(CONFIG_PATH),
                                    "version": APP_VERSION})
         except Exception as exc:

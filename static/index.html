@@ -701,10 +701,11 @@
       if (cfg.version && s.version && s.version !== cfg.version) return location.reload();  // app was updated
       const wasClosed = document.body.classList.contains("closed");
       document.body.classList.toggle("closed", !s.business_hours);
-      if (s.business_hours) {
-        requestWake();
-        if (wasClosed) { loadCalendar(); reloadPanels(); if (cfg.weather_enabled) loadWeather(); loadSports(); showScreen(0); }
-      } else if (wakeLock) { wakeLock.release(); wakeLock = null; }
+      if (s.business_hours && wasClosed) {
+        loadCalendar(); reloadPanels(); if (cfg.weather_enabled) loadWeather(); loadSports(); showScreen(0);
+      }
+      if (s.keep_awake ?? s.business_hours) requestWake();
+      else if (wakeLock) { wakeLock.release(); wakeLock = null; }
     } catch (_) { setStatus("Server unreachable — retrying", true); }
   }
   function setStatus(msg, bad) {

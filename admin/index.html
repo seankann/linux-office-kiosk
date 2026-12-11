@@ -205,12 +205,16 @@
 
     <div class="card" data-tab="settings">
       <h2>Business hours</h2>
-      <p class="hint">Outside these hours the screen goes dark so the TV can sleep.</p>
+      <p class="hint">Outside these hours the dashboard is replaced by a dim clock.</p>
       <div class="checks" id="days"></div>
       <div class="row" style="margin-top:8px">
         <div class="small"><label for="bh-start">From</label><input type="time" id="bh-start"></div>
         <div class="small"><label for="bh-end">Until</label><input type="time" id="bh-end"></div>
       </div>
+      <div class="checks" style="margin-top:12px">
+        <label><input type="checkbox" id="bh-sleep"> Turn the screen off outside business hours</label>
+      </div>
+      <p class="hint">Untick this if the TV doesn't come back on by itself in the morning: the screen then stays on all night showing the dim clock.</p>
     </div>
 
     <div class="card" data-tab="calendar">
@@ -366,6 +370,7 @@
     $("days").innerHTML = DAYS.map(([k, n]) =>
       `<label><input type="checkbox" value="${k}" ${bh.days.includes(k) ? "checked" : ""}> ${n}</label>`).join("");
     $("bh-start").value = bh.start; $("bh-end").value = bh.end;
+    $("bh-sleep").checked = bh.sleep_after_hours !== false;
     $("days-ahead").value = state.calendar_days_ahead ?? 7;
     $("wx-on").checked = !!state.weather;
     $("wx-city").value = state.weather?.city || "";
@@ -829,6 +834,7 @@
   };
   $("bh-start").onchange = () => { state.business_hours.start = $("bh-start").value; markDirty(); };
   $("bh-end").onchange = () => { state.business_hours.end = $("bh-end").value; markDirty(); };
+  $("bh-sleep").onchange = () => { state.business_hours.sleep_after_hours = $("bh-sleep").checked; markDirty(); };
   $("days-ahead").oninput = () => { state.calendar_days_ahead = parseInt($("days-ahead").value, 10); markDirty(); };
   $("wx-on").onchange = () => {
     state.weather = $("wx-on").checked ? { city: $("wx-city").value || "Toronto, Ontario", units: $("wx-units").value, refresh_minutes: 15 } : null;

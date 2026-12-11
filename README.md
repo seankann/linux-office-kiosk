@@ -121,8 +121,10 @@ Pick a league (NHL, NFL, NBA, MLB or a soccer league) and tick the teams to foll
 
 ### Settings
 - **General:** the title shown at the top of every screen.
-- **Business hours:** the days and the from/until times. Outside these hours the screen goes dark
-  so the TV can sleep.
+- **Business hours:** the days and the from/until times. Outside these hours the dashboard is
+  replaced by a dim clock and, if **Turn the screen off outside business hours** is ticked, the
+  display turns off so the TV can sleep. Untick it if the TV doesn't wake by itself in the morning
+  (many TVs go into standby when the signal stops): the screen then stays on all night.
 - **Weather:** turn it on or off, the city (add a province or country if needed, e.g.
   "London, Ontario") and units (°C or °F).
 
@@ -248,3 +250,4 @@ the Status tab shows the error.
 - Preview one screen: http://127.0.0.1:8080/?screen=N
 - Leave kiosk mode: press the Super key, search "Stop Kiosk". Reboot (or "Start Kiosk") to bring it back.
 - Layout looks cramped or stretched: check the display is set to 1920×1080 in GNOME Settings → Displays.
+- Screen asleep in the morning: tick off **Turn the screen off outside business hours** (Settings tab) so the TV never loses signal.

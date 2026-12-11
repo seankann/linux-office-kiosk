@@ -234,7 +234,8 @@ echo "Done (the browser opens at login; 'Stop Kiosk' / 'Start Kiosk' are in the 
 
 # ------------------------------------------------------------------ 6. GNOME power/lock
 # Never suspend, never lock; blank after 10 min idle. During business hours the server holds
-# an idle inhibitor, so blanking only happens after hours.
+# an idle inhibitor (after hours too if "Turn the screen off" is unticked in the settings),
+# so blanking only happens after hours.
 say "Power and lock settings"
 gs() { gsettings set "$@" 2>/dev/null || warn "couldn't set $*"; }
 gs org.gnome.settings-daemon.plugins.power sleep-inactive-ac-type 'nothing'
